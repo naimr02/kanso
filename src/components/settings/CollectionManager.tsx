@@ -1,0 +1,131 @@
+// src/components/settings/CollectionManager.tsx — Collection manager reusing CollectionModal for add/edit/delete consistency
+
+import { useState, useCallback } from 'react'
+import { Plus, Edit3 } from 'lucide-react'
+import { type Collection } from '@/db'
+import { useCollections } from '@/hooks/useCollections'
+import { useTasks } from '@/hooks/useTasks'
+import { CollectionModal } from '@/components/matrix/CollectionModal'
+
+export interface CollectionManagerProps {
+  onAddCollection?: () => void
+  onEditCollection?: (col: Collection) => void
+}
+
+export function CollectionManager({
+  onAddCollection,
+  onEditCollection,
+}: CollectionManagerProps) {
+  const { collections, createCollection, updateCollection, deleteCollection } = useCollections()
+  const { tasks } = useTasks()
+
+  // Local state for opening the shared CollectionModal dialog
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [selectedCollection, setSelectedCollection] = useState<Collection | null>(null)
+
+  const taskCountMap = useCallback(
+    (collectionId: string) => tasks.filter((t) => t.collectionId === collectionId).length,
+    [tasks]
+  )
+
+  const handleOpenAdd = () => {
+    if (onAddCollection) {
+      onAddCollection()
+    } else {
+      setSelectedCollection(null)
+      setIsModalOpen(true)
+    }
+  }
+
+  const handleOpenEdit = (col: Collection) => {
+    if (onEditCollection) {
+      onEditCollection(col)
+    } else {
+      setSelectedCollection(col)
+      setIsModalOpen(true)
+    }
+  }
+
+  const handleCloseModal = () => {
+    setIsModalOpen(false)
+    setSelectedCollection(null)
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Header & Add Button */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-sm font-medium text-zinc-200">Collections</h3>
+          <p className="text-xs text-zinc-500">
+            Categorize and filter tasks across your Eisenhower matrix.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleOpenAdd}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white text-zinc-950 hover:bg-zinc-200 transition-colors shadow-sm cursor-pointer"
+        >
+          <Plus size={13} />
+          <span>New Collection</span>
+        </button>
+      </div>
+
+      {/* Collection List */}
+      <div className="divide-y divide-zinc-800/60 border border-zinc-800 rounded-xl overflow-hidden bg-zinc-950/30">
+        {collections.length === 0 ? (
+          <div className="p-6 text-center text-xs text-zinc-500">
+            No collections yet. Click &ldquo;New Collection&rdquo; above to create one.
+          </div>
+        ) : (
+          collections.map((col) => {
+            const count = taskCountMap(col.id)
+            return (
+              <div
+                key={col.id}
+                onClick={() => handleOpenEdit(col)}
+                className="flex items-center justify-between px-4 py-3 hover:bg-zinc-900/40 transition-colors cursor-pointer group"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className="w-3 h-3 rounded-full shrink-0 shadow-sm"
+                    style={{ backgroundColor: col.color }}
+                  />
+                  <span className="text-xs font-medium text-zinc-200 truncate group-hover:text-white transition-colors">
+                    {col.name}
+                  </span>
+                  <span className="text-[11px] text-zinc-500 font-normal">
+                    ({count} {count === 1 ? 'task' : 'tasks'})
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleOpenEdit(col)
+                  }}
+                  className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
+                  title={`Edit ${col.name}`}
+                  aria-label={`Edit ${col.name}`}
+                >
+                  <Edit3 size={13} />
+                </button>
+              </div>
+            )
+          })
+        )}
+      </div>
+
+      {/* Shared Collection Modal Dialog */}
+      <CollectionModal
+        isOpen={isModalOpen}
+        collection={selectedCollection}
+        onClose={handleCloseModal}
+        onCreate={createCollection}
+        onUpdate={updateCollection}
+        onDelete={deleteCollection}
+      />
+    </div>
+  )
+}
