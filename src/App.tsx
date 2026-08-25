@@ -257,7 +257,7 @@ export default function App() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#09090b]">
-      {/* Navigation Rail */}
+      {/* Navigation Rail (Desktop sidebar & Mobile slide-out drawer) */}
       <NavRail
         isExpanded={isRailExpanded}
         onToggle={() => setIsRailExpanded((v) => !v)}
@@ -267,16 +267,9 @@ export default function App() {
         onAddCollection={handleOpenAddCollection}
         onEditCollection={handleOpenEditCollection}
         onOpenSettings={handleOpenSettings}
+        isMobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
       />
-
-      {/* Mobile drawer overlay */}
-      {isMobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-30 md:hidden bg-black/50"
-          onClick={() => setIsMobileMenuOpen(false)}
-          aria-hidden
-        />
-      )}
 
       {/* Main content */}
       <main className="flex-1 flex flex-col h-screen overflow-hidden relative grid-bg min-w-0">
