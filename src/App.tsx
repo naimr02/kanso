@@ -9,19 +9,15 @@ import { useActiveProfile } from '@/hooks/useActiveProfile'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { type TimeframeFilter } from '@/hooks/useMatrixFilter'
 import { seedDatabaseIfEmpty } from '@/db/database'
-import {
-  NavRail,
-  TopBar,
-  EisenhowerCanvas,
-  CommandPalette,
-  TaskModal,
-  CollectionModal,
-  SettingsModal,
-  type SettingsTab,
-  OverviewDrawer,
-  OnboardingModal,
-  isOnboardingCompleted,
-} from '@/components'
+import { NavigationRail } from '@/components/layout/NavigationRail'
+import { TopBar } from '@/components/TopBar'
+import { EisenhowerCanvas } from '@/components/EisenhowerCanvas'
+import { CommandPalette } from '@/components/CommandPalette'
+import { TaskModal } from '@/components/matrix/TaskModal'
+import { CollectionModal } from '@/components/matrix/CollectionModal'
+import { SettingsModal, type SettingsTab } from '@/components/settings/SettingsModal'
+import { OverviewDrawer } from '@/components/analytics/OverviewDrawer'
+import { OnboardingModal, isOnboardingCompleted } from '@/components/onboarding/OnboardingModal'
 
 export default function App() {
   // ── Active Workspace Profile ──────────────────────────────────────────────
@@ -258,7 +254,7 @@ export default function App() {
   return (
     <div className="flex h-screen overflow-hidden bg-[#09090b]">
       {/* Navigation Rail (Desktop sidebar & Mobile slide-out drawer) */}
-      <NavRail
+      <NavigationRail
         isExpanded={isRailExpanded}
         onToggle={() => setIsRailExpanded((v) => !v)}
         collections={collections}

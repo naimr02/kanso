@@ -50,18 +50,4 @@ export default defineConfig({
   resolve: {
     alias: { '@': '/src' },
   },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          'react-vendor': ['react', 'react-dom'],
-          'motion': ['framer-motion'],
-          'dnd': ['@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities'],
-          'db': ['dexie', 'dexie-react-hooks'],
-          'cmd': ['cmdk'],
-          'icons': ['lucide-react'],
-        },
-      },
-    },
-  },
 })

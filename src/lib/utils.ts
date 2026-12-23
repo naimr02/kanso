@@ -37,28 +37,6 @@ export function isUrgentDate(isoDate: string): boolean {
 }
 
 /**
- * Generate a UUID v4 (uses crypto.randomUUID if available).
- */
-export function generateId(): string {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return crypto.randomUUID()
-  }
-  // Fallback
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = Math.random() * 16 | 0
-    const v = c === 'x' ? r : (r & 0x3 | 0x8)
-    return v.toString(16)
-  })
-}
-
-/**
- * Clamp a number between min and max.
- */
-export function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max)
-}
-
-/**
  * Join class names, filtering falsy values.
  */
 export function cn(...classes: (string | false | null | undefined)[]): string {
@@ -77,26 +55,4 @@ export function downloadJSON(data: unknown, filename: string): void {
   a.download = filename
   a.click()
   URL.revokeObjectURL(url)
-}
-
-/**
- * Read a File and return parsed JSON with size limit guard.
- */
-export async function readJSONFile(file: File, maxBytes: number = 10 * 1024 * 1024): Promise<unknown> {
-  if (file.size > maxBytes) {
-    throw new Error(`File exceeds maximum size limit of ${Math.round(maxBytes / (1024 * 1024))}MB`)
-  }
-
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      try {
-        resolve(JSON.parse(e.target?.result as string))
-      } catch {
-        reject(new Error('Invalid JSON file'))
-      }
-    }
-    reader.onerror = () => reject(new Error('Failed to read file'))
-    reader.readAsText(file)
-  })
 }
