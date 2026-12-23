@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Settings } from 'lucide-react'
 import { Dialog } from '@/components/ui/Dialog'
 import { iconButton } from '@/components/ui/styles'
 import { cn } from '@/lib/utils'
+import { ariaKeys, keysLabel } from '@/shortcuts/registry'
 import { CollectionList, type CollectionListProps } from './CollectionList'
 
 interface NavigationRailProps extends Omit<CollectionListProps, 'isCollapsed'> {
@@ -34,8 +35,8 @@ export function NavigationRail({ isExpanded, onToggle, onOpenSettings, ...list }
           onClick={onToggle}
           aria-expanded={isExpanded}
           aria-label="Sidebar"
-          aria-keyshortcuts="["
-          title={`${isExpanded ? 'Collapse' : 'Expand'} sidebar ([)`}
+          aria-keyshortcuts={ariaKeys('toggle-sidebar')}
+          title={`${isExpanded ? 'Collapse' : 'Expand'} sidebar (${keysLabel('toggle-sidebar')})`}
           className={iconButton}
         >
           {isExpanded ? <ChevronLeft size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}

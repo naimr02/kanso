@@ -5,6 +5,7 @@ import { type Collection } from '@/db'
 import { useActiveProfile } from '@/hooks/useActiveProfile'
 import { type TimeframeFilter } from '@/lib/dates'
 import { cn } from '@/lib/utils'
+import { ariaKeys, keysLabel } from '@/shortcuts/registry'
 import { WorkspaceMenu } from './layout/WorkspaceMenu'
 import { Menu } from './ui/Menu'
 import { iconButton, primaryButton, secondaryButton } from './ui/styles'
@@ -86,8 +87,8 @@ export function TopBar({
         <button
           type="button"
           onClick={onQuickAdd}
-          aria-keyshortcuts="C"
-          title="Quick add (C)"
+          aria-keyshortcuts={ariaKeys('new-task')}
+          title={`Quick add (${keysLabel('new-task')})`}
           className={cn(primaryButton, 'max-md:px-0 max-md:size-9 max-md:pointer-coarse:size-11')}
         >
           <Plus size={16} aria-hidden />
@@ -101,8 +102,8 @@ export function TopBar({
           type="button"
           onClick={onCommandPalette}
           aria-label="Search and commands"
-          aria-keyshortcuts="Control+K Meta+K"
-          title="Search and commands (Ctrl/⌘ K)"
+          aria-keyshortcuts={ariaKeys('palette')}
+          title={`Search and commands (${keysLabel('palette')})`}
           className={iconButton}
         >
           <Search size={18} aria-hidden />

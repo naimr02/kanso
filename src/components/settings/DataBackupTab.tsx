@@ -2,9 +2,7 @@
 
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { Download, FileText, RotateCcw, ShieldCheck, Upload } from 'lucide-react'
-import { downloadText, exportFilename } from '@/backup/download'
-import { createBackup } from '@/backup/json'
-import { createMarkdown } from '@/backup/markdown'
+import { downloadBackup, downloadChecklist } from '@/backup/download'
 import { previewJson, previewMarkdown, type PendingImport } from '@/backup/preview'
 import { dangerButton, ghostButton, primaryButton, secondaryButton } from '@/components/ui/styles'
 import { resetToSampleData } from '@/db/seed'
@@ -41,17 +39,6 @@ export function DataBackupTab() {
       setIsBusy(false)
     }
   }
-
-  const exportJson = (label: string, profileId?: string) =>
-    run(async () => {
-      const backup = await createBackup(profileId)
-      downloadText(JSON.stringify(backup, null, 2), exportFilename(label, 'json'))
-    })
-
-  const exportMarkdown = (label: string, profileId?: string) =>
-    run(async () => {
-      downloadText(await createMarkdown(profileId), exportFilename(label, 'md'))
-    })
 
   const handleFileChange = async (
     e: ChangeEvent<HTMLInputElement>,
@@ -106,7 +93,7 @@ export function DataBackupTab() {
       <Section title="Export this workspace" description={`The tasks and collections of ${activeProfile.name}.`}>
         <button
           type="button"
-          onClick={() => void exportJson(`${activeProfile.name}-backup`, activeProfileId)}
+          onClick={() => void run(() => downloadBackup(activeProfile))}
           disabled={isBusy}
           className={secondaryButton}
         >
@@ -115,7 +102,7 @@ export function DataBackupTab() {
         </button>
         <button
           type="button"
-          onClick={() => void exportMarkdown(`${activeProfile.name}-tasks`, activeProfileId)}
+          onClick={() => void run(() => downloadChecklist(activeProfile))}
           disabled={isBusy}
           className={secondaryButton}
         >
@@ -127,7 +114,7 @@ export function DataBackupTab() {
       <Section title="Export everything" description="All workspaces with their tasks and collections.">
         <button
           type="button"
-          onClick={() => void exportJson('full-backup')}
+          onClick={() => void run(() => downloadBackup())}
           disabled={isBusy}
           className={secondaryButton}
         >
@@ -136,7 +123,7 @@ export function DataBackupTab() {
         </button>
         <button
           type="button"
-          onClick={() => void exportMarkdown('all-workspaces')}
+          onClick={() => void run(() => downloadChecklist())}
           disabled={isBusy}
           className={secondaryButton}
         >

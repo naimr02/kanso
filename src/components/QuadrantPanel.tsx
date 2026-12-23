@@ -5,6 +5,7 @@ import { useDroppable } from '@dnd-kit/react'
 import { CalendarDays, Flame, Inbox, Plus, Users, type LucideIcon } from 'lucide-react'
 import { type Task, type Quadrant, QUADRANT_META } from '@/db'
 import { cn } from '@/lib/utils'
+import { ariaKeys, keysLabel } from '@/shortcuts/registry'
 import { SortableTaskCard, type TaskActions } from './matrix/SortableTaskCard'
 import { iconButton } from './ui/styles'
 
@@ -82,7 +83,8 @@ export function QuadrantPanel({
           onClick={() => onAddTask(quadrant)}
           className={cn(iconButton, 'ml-auto')}
           aria-label={`Add task to ${meta.label}`}
-          title={`Add task to ${meta.label}`}
+          aria-keyshortcuts={ariaKeys(`new-task-${quadrant}`)}
+          title={`Add task to ${meta.label} (${keysLabel(`new-task-${quadrant}`)})`}
         >
           <Plus size={16} aria-hidden />
         </button>

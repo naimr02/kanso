@@ -14,6 +14,7 @@ export type Overlay =
   /** Without a collection, the dialog creates one. */
   | { kind: 'collection'; collection?: Collection }
   | { kind: 'settings'; tab: SettingsTab }
+  | { kind: 'shortcuts' }
 
 export type OverlayAction =
   /** A choice made on screen. Replaces the open dialog, if any. */

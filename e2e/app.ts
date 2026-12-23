@@ -1,5 +1,6 @@
 // What the specs share: how to reach and drive the app
 
+import AxeBuilder from '@axe-core/playwright'
 import { expect, type Page } from '@playwright/test'
 
 export async function openEmptyApp(page: Page) {
@@ -33,4 +34,12 @@ export async function expectMatrix(page: Page, expected: Record<string, string[]
   for (const label of ['Do First', 'Schedule', 'Delegate', 'Backlog']) {
     await expect(quadrant(page, label).getByRole('heading', { level: 3 })).toHaveText(expected[label] ?? [])
   }
+}
+
+/** Automated accessibility check of what is on screen. */
+export async function expectNoViolations(page: Page) {
+  // A half-transparent dialog would be measured with the wrong colours.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)))
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }))).toEqual([])
 }

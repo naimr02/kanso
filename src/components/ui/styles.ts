@@ -18,3 +18,9 @@ export const textField =
 export const fieldLabel = 'block mb-1.5 text-xs font-medium text-muted'
 
 export const errorText = 'text-xs text-danger'
+
+/** A short message at the bottom of the screen, and the button in it. */
+export const messageCard =
+  'pointer-events-auto flex items-center gap-2 max-w-md mt-2 pl-4 pr-1.5 py-1.5 bg-raised border border-control rounded-lg shadow-2xl text-[13px] animate-appear'
+export const messageAction =
+  'min-h-8 pointer-coarse:min-h-11 px-2.5 rounded-md font-semibold underline underline-offset-2 hover:bg-line-strong'

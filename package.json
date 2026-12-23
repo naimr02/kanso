@@ -12,12 +12,14 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "generate-icons": "pwa-assets-generator"
   },
   "dependencies": {
     "@dnd-kit/abstract": "0.5.4",
     "@dnd-kit/dom": "0.5.4",
     "@dnd-kit/react": "0.5.4",
+    "@fontsource-variable/geist": "^5.3.1",
     "cmdk": "^1.1.1",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
@@ -34,6 +36,7 @@
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@vite-pwa/assets-generator": "^1.0.4",
     "@vitejs/plugin-react": "^4.5.2",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9.0.0",

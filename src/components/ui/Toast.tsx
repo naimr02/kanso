@@ -1,8 +1,8 @@
-// One short message at the bottom of the screen, optionally with an action
+// One short message, optionally with an action. App.tsx puts it at the bottom of the screen.
 
 import { useEffect, useEffectEvent, useState } from 'react'
 import { X } from 'lucide-react'
-import { iconButton } from './styles'
+import { iconButton, messageAction, messageCard } from './styles'
 
 export interface ToastMessage {
   /** A new ID restarts the timer, even when the text is the same. */
@@ -25,10 +25,10 @@ export function Toast({ toast, onDismiss }: ToastProps) {
   // Both regions are always in the page: one that is added together with its text is
   // often not announced.
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 flex justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pointer-events-none">
+    <>
       <div role="status">{toast?.isError ? null : card}</div>
       <div role="alert">{toast?.isError ? card : null}</div>
-    </div>
+    </>
   )
 }
 
@@ -51,7 +51,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastMessage; onDismiss: () =>
       onPointerLeave={() => setIsHovered(false)}
       onFocus={() => setIsFocused(true)}
       onBlur={() => setIsFocused(false)}
-      className="pointer-events-auto flex items-center gap-2 max-w-md pl-4 pr-1.5 py-1.5 bg-raised border border-control rounded-lg shadow-2xl text-[13px] animate-appear"
+      className={messageCard}
     >
       <span className={toast.isError ? 'text-danger' : undefined}>{toast.text}</span>
       {toast.action && (
@@ -61,7 +61,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastMessage; onDismiss: () =>
             toast.action?.onSelect()
             onDismiss()
           }}
-          className="min-h-8 pointer-coarse:min-h-11 px-2.5 rounded-md font-semibold underline underline-offset-2 hover:bg-line-strong"
+          className={messageAction}
         >
           {toast.action.label}
         </button>

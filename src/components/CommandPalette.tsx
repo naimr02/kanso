@@ -1,21 +1,39 @@
 // Search tasks and run commands. Opened with Ctrl/⌘ K.
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Command } from 'cmdk'
-import { Download, FolderPlus, LayoutGrid, Plus, Search, Settings, SlidersHorizontal, Upload } from 'lucide-react'
-import { QUADRANT_META, QUADRANTS, type Collection, type Quadrant } from '@/db'
+import {
+  Download,
+  FileText,
+  FolderPlus,
+  Keyboard,
+  LayoutGrid,
+  Plus,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  Upload,
+} from 'lucide-react'
+import { QUADRANT_META, QUADRANTS, type Collection, type Quadrant, type Task } from '@/db'
 import { useTasks } from '@/hooks/useTasks'
+import { keysLabel, type ShortcutId } from '@/shortcuts/registry'
 import { type SettingsTab } from '@/state/overlay'
 import { Dialog } from './ui/Dialog'
+
+export type ExportFormat = 'json' | 'markdown'
 
 interface CommandPaletteProps {
   profileId: string
   collections: Collection[]
   onClose: () => void
-  /** These three replace the palette with another dialog. */
+  /** These replace the palette with another dialog. */
+  onOpenTask: (task: Task) => void
   onCreateTask: (quadrant: Quadrant) => void
   onAddCollection: () => void
   onOpenSettings: (tab: SettingsTab) => void
+  onShowShortcuts: () => void
+  /** Save the workspace as a file. */
+  onExport: (format: ExportFormat) => void
   onSelectCollection: (id: string | null) => void
 }
 
@@ -25,12 +43,17 @@ export function CommandPalette({
   profileId,
   collections,
   onClose,
+  onOpenTask,
   onCreateTask,
   onAddCollection,
   onOpenSettings,
+  onShowShortcuts,
+  onExport,
   onSelectCollection,
 }: CommandPaletteProps) {
   const [search, setSearch] = useState('')
+  // Otherwise the dialog focuses cmdk's root element, and typing does nothing.
+  const inputRef = useRef<HTMLInputElement>(null)
   const { tasks } = useTasks({ profileId })
 
   const query = search.trim().toLowerCase()
@@ -50,12 +73,24 @@ export function CommandPalette({
     onClose()
   }
 
+  const exportAs = (format: ExportFormat) => {
+    onExport(format)
+    onClose()
+  }
+
   return (
-    <Dialog title="Command palette" hideHeader onClose={onClose} className="mt-[12vh] max-w-[600px]">
+    <Dialog
+      title="Command palette"
+      hideHeader
+      onClose={onClose}
+      initialFocus={inputRef}
+      className="mt-[12vh] max-w-[600px]"
+    >
       <Command label="Command palette" shouldFilter={false} className="flex flex-col min-h-0">
         <div className="flex items-center gap-3 shrink-0 px-4 border-b border-line-strong">
           <Search size={16} aria-hidden className="shrink-0 text-muted" />
           <Command.Input
+            ref={inputRef}
             value={search}
             onValueChange={setSearch}
             placeholder="Search tasks or choose a command"
@@ -70,7 +105,7 @@ export function CommandPalette({
           {results.length > 0 && (
             <Command.Group heading="Tasks">
               {results.map((task) => (
-                <Command.Item key={task.id} value={task.id} onSelect={onClose}>
+                <Command.Item key={task.id} value={task.id} onSelect={() => onOpenTask(task)}>
                   <Dot color={QUADRANT_META[task.quadrant].accent} />
                   <span className="flex-1 truncate">{task.title}</span>
                   <span className="text-xs text-muted">{QUADRANT_META[task.quadrant].label}</span>
@@ -86,6 +121,7 @@ export function CommandPalette({
                   <Command.Item key={quadrant} value={`create-${quadrant}`} onSelect={() => onCreateTask(quadrant)}>
                     <Plus size={14} aria-hidden style={{ color: QUADRANT_META[quadrant].accent }} />
                     New task in {QUADRANT_META[quadrant].label}
+                    <Keys of={`new-task-${quadrant}`} />
                   </Command.Item>
                 ))}
               </Command.Group>
@@ -118,11 +154,20 @@ export function CommandPalette({
                 </Command.Item>
                 <Command.Item value="settings-preferences" onSelect={() => onOpenSettings('preferences')}>
                   <SlidersHorizontal size={14} aria-hidden />
-                  Preferences and keyboard shortcuts…
+                  Preferences…
                 </Command.Item>
-                <Command.Item value="export" onSelect={() => onOpenSettings('data')}>
+                <Command.Item value="shortcuts" onSelect={onShowShortcuts}>
+                  <Keyboard size={14} aria-hidden />
+                  Keyboard shortcuts…
+                  <Keys of="help" />
+                </Command.Item>
+                <Command.Item value="export-json" onSelect={() => exportAs('json')}>
                   <Download size={14} aria-hidden />
-                  Export data…
+                  Export this workspace as JSON
+                </Command.Item>
+                <Command.Item value="export-markdown" onSelect={() => exportAs('markdown')}>
+                  <FileText size={14} aria-hidden />
+                  Export this workspace as Markdown
                 </Command.Item>
                 <Command.Item value="import" onSelect={() => onOpenSettings('data')}>
                   <Upload size={14} aria-hidden />
@@ -134,6 +179,14 @@ export function CommandPalette({
         </Command.List>
       </Command>
     </Dialog>
+  )
+}
+
+function Keys({ of }: { of: ShortcutId }) {
+  return (
+    <kbd aria-hidden className="ml-auto text-[11px] font-mono">
+      {keysLabel(of)}
+    </kbd>
   )
 }
 

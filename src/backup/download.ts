@@ -1,4 +1,8 @@
-// Saving generated text as a file
+// Saving generated text, backups and checklists as files
+
+import { type Profile } from '@/db/schema'
+import { createBackup } from './json'
+import { createMarkdown } from './markdown'
 
 /** For example `kanso-side-project-20261224-153000.json`. */
 export function exportFilename(label: string, extension: 'json' | 'md', now: Date = new Date()): string {
@@ -17,4 +21,17 @@ export function downloadText(text: string, filename: string): void {
   link.download = filename
   link.click()
   URL.revokeObjectURL(url)
+}
+
+/** One workspace, or everything. */
+export async function downloadBackup(profile?: Profile): Promise<void> {
+  const backup = await createBackup(profile?.id)
+  const label = profile ? `${profile.name}-backup` : 'full-backup'
+  downloadText(JSON.stringify(backup, null, 2), exportFilename(label, 'json'))
+}
+
+/** One workspace, or everything. */
+export async function downloadChecklist(profile?: Profile): Promise<void> {
+  const markdown = await createMarkdown(profile?.id)
+  downloadText(markdown, exportFilename(profile ? `${profile.name}-tasks` : 'all-workspaces', 'md'))
 }

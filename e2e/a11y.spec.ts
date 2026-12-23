@@ -1,21 +1,13 @@
 // Automated accessibility checks, focus handling and focus outlines
 
-import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { openEmptyApp, titleButton } from './app'
+import { expectNoViolations, openEmptyApp, titleButton } from './app'
 
 async function openDemo(page: Page) {
   await page.goto('/')
   await page.getByRole('button', { name: 'Load Demo Workspace' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(titleButton(page, 'Finalize Q3 Product Roadmap')).toBeVisible()
-}
-
-async function expectNoViolations(page: Page) {
-  // A half-transparent dialog would be measured with the wrong colours.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)))
-  const { violations } = await new AxeBuilder({ page }).analyze()
-  expect(violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }))).toEqual([])
 }
 
 const openSettings = async (page: Page, tab: string) => {
@@ -82,6 +74,13 @@ test.describe('axe finds nothing', () => {
       await expectNoViolations(page)
     })
   }
+
+  test('in the shortcut help', async ({ page }) => {
+    await openDemo(page)
+    await page.keyboard.press('?')
+    await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
+    await expectNoViolations(page)
+  })
 
   test('in each settings tab', async ({ page }) => {
     await openDemo(page)

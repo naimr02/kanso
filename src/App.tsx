@@ -11,6 +11,7 @@ import {
   toggleTask,
   updateTask,
 } from '@/db/repositories/tasks'
+import { downloadBackup, downloadChecklist } from '@/backup/download'
 import { CommandPalette } from '@/components/CommandPalette'
 import { EisenhowerCanvas, type CanvasHandle } from '@/components/EisenhowerCanvas'
 import { NavigationDrawer, NavigationRail } from '@/components/layout/NavigationRail'
@@ -19,14 +20,17 @@ import { type TaskFields } from '@/components/matrix/TaskForm'
 import { TaskModal } from '@/components/matrix/TaskModal'
 import { isOnboardingCompleted, OnboardingModal } from '@/components/onboarding/OnboardingModal'
 import { SettingsModal } from '@/components/settings/SettingsModal'
+import { ShortcutList } from '@/components/ShortcutList'
 import { TopBar } from '@/components/TopBar'
+import { Dialog } from '@/components/ui/Dialog'
 import { Toast, type ToastMessage } from '@/components/ui/Toast'
+import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { useActiveProfile } from '@/hooks/useActiveProfile'
 import { useCollections } from '@/hooks/useCollections'
-import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
 import { usePreferences } from '@/hooks/usePreferences'
 import { useTasks } from '@/hooks/useTasks'
 import { type TimeframeFilter } from '@/lib/dates'
+import { useShortcuts } from '@/shortcuts/useShortcuts'
 import { NO_OVERLAY, reduceOverlay, type Overlay, type SettingsTab } from '@/state/overlay'
 
 const WIDE_SCREEN = '(min-width: 1280px)'
@@ -34,7 +38,7 @@ const WIDE_SCREEN = '(min-width: 1280px)'
 const initialOverlay = (): Overlay => (isOnboardingCompleted() ? NO_OVERLAY : { kind: 'onboarding' })
 
 export default function App() {
-  const { activeProfileId } = useActiveProfile()
+  const { activeProfile, activeProfileId } = useActiveProfile()
   const { preferences } = usePreferences()
   const { collections, isLoading: areCollectionsLoading } = useCollections(activeProfileId)
 
@@ -80,13 +84,19 @@ export default function App() {
   const shortcut = (next: Overlay) => {
     if (!isDragging) dispatch({ type: 'shortcut', overlay: next })
   }
-  useKeyboardShortcuts({
-    onCommandPalette: () => shortcut({ kind: 'palette' }),
-    onQuickCreate: () => shortcut({ kind: 'create-task', quadrant: 'q1' }),
-    onToggleRail: () => {
-      if (!isDragging && overlay.kind === 'none') toggleRail()
+  useShortcuts(
+    {
+      'new-task': () => shortcut({ kind: 'create-task', quadrant: 'q1' }),
+      'new-task-q1': () => shortcut({ kind: 'create-task', quadrant: 'q1' }),
+      'new-task-q2': () => shortcut({ kind: 'create-task', quadrant: 'q2' }),
+      'new-task-q3': () => shortcut({ kind: 'create-task', quadrant: 'q3' }),
+      'new-task-q4': () => shortcut({ kind: 'create-task', quadrant: 'q4' }),
+      palette: () => shortcut({ kind: 'palette' }),
+      'toggle-sidebar': toggleRail,
+      help: () => shortcut({ kind: 'shortcuts' }),
     },
-  })
+    isDragging || overlay.kind !== 'none'
+  )
 
   // ── Tasks ─────────────────────────────────────────────────────────────────
   const showToast = (message: Omit<ToastMessage, 'id'>) => {
@@ -185,7 +195,10 @@ export default function App() {
         </main>
       </div>
 
-      <Toast toast={toast} onDismiss={() => setToast(null)} />
+      <div className="fixed inset-x-0 bottom-0 z-40 flex flex-col items-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pointer-events-none">
+        <UpdatePrompt />
+        <Toast toast={toast} onDismiss={() => setToast(null)} />
+      </div>
 
       {overlay.kind === 'onboarding' && (
         <OnboardingModal profileId={activeProfileId} onClose={close('onboarding')} />
@@ -196,9 +209,14 @@ export default function App() {
           profileId={activeProfileId}
           collections={collections}
           onClose={close('palette')}
+          onOpenTask={(task) => open({ kind: 'edit-task', task })}
           onCreateTask={openCreateTask}
           onAddCollection={() => open({ kind: 'collection' })}
           onOpenSettings={openSettings}
+          onShowShortcuts={() => open({ kind: 'shortcuts' })}
+          onExport={(format) =>
+            void attempt(() => (format === 'json' ? downloadBackup : downloadChecklist)(activeProfile))
+          }
           onSelectCollection={selectCollection}
         />
       )}
@@ -239,6 +257,13 @@ export default function App() {
           profileId={activeProfileId}
           onClose={close('settings')}
         />
+      )}
+      {overlay.kind === 'shortcuts' && (
+        <Dialog title="Keyboard shortcuts" onClose={close('shortcuts')} className="max-w-[520px]">
+          <div className="p-5 overflow-y-auto scrollbar-kanso">
+            <ShortcutList />
+          </div>
+        </Dialog>
       )}
     </div>
   )
