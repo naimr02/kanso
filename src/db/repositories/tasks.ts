@@ -86,12 +86,29 @@ export function toggleTask(id: string): Promise<void> {
   })
 }
 
-export function deleteTask(id: string): Promise<void> {
+/** Returns the deleted task, for `restoreTask`. */
+export function deleteTask(id: string): Promise<Task | undefined> {
   return db.transaction('rw', db.tasks, async () => {
     const task = await db.tasks.get(id)
-    if (!task) return
+    if (!task) return undefined
     await db.tasks.delete(id)
     await renumber(await tasksInQuadrant(task.profileId, task.quadrant))
+    return task
+  })
+}
+
+/** Undo `deleteTask`: put the task back where it was, or last if the list is shorter now. */
+export function restoreTask(task: Task): Promise<void> {
+  return db.transaction('rw', [db.profiles, db.collections, db.tasks], async () => {
+    if (await db.tasks.get(task.id)) return
+    await assertReferencesExist(task.profileId)
+    // The collection may have been deleted in the meantime; the task matters more.
+    const collection = task.collectionId ? await db.collections.get(task.collectionId) : undefined
+    const siblings = await tasksInQuadrant(task.profileId, task.quadrant)
+    const index = Math.min(task.order, siblings.length)
+    const restored = parseOrThrow(TaskSchema, { ...task, order: index, collectionId: collection?.id })
+    await db.tasks.add(restored)
+    await renumber(siblings.toSpliced(index, 0, restored))
   })
 }
 

@@ -90,7 +90,7 @@ Kanso is built on the intersection of cognitive psychology and executive decisio
 
 ## 4. Key Features
 
-- ⚡ **Fluid Drag-and-Drop:** Intuitive cross-quadrant triage powered by `@dnd-kit/core` with collision detection and keyboard sorting.
+- ⚡ **Fluid Drag-and-Drop:** Move tasks within and between quadrants by mouse, touch or keyboard, powered by `@dnd-kit/react`. Every step is announced to screen readers, and `Esc` puts the task back.
 - 🎯 **Keyboard-First Workflow:**
   - `C`: Instant Quick Add Task modal.
   - `Cmd+K` / `Ctrl+K`: Global Spotlight & Command Palette (`cmdk`).
@@ -100,7 +100,7 @@ Kanso is built on the intersection of cognitive psychology and executive decisio
 - 🏢 **Multi-Profile Workspaces:** Isolate tasks between `Work`, `Personal`, and custom workspaces with zero cross-contamination.
 - 📊 **Real-Time Velocity & Energy Analytics:** Slide-out drawer delivering a 7-day rolling velocity chart, quadrant distribution insights, and a completed task archive with 1-click restore.
 - 💾 **Transparent Data Portability:** Export single workspace or full-instance backups in Schema v2 JSON or formatted Markdown checklists. Imports are validated through strict Zod schemas.
-- 🛡️ **Storage Eviction Safeguards:** Web Storage Quota API integration reporting live disk utilization with persistence request capabilities.
+- 🛡️ **Storage Eviction Safeguards:** Settings can ask the browser to keep Kanso's data when disk space runs low.
 
 ---
 
@@ -113,8 +113,7 @@ Kanso is built on the intersection of cognitive psychology and executive decisio
 | **Local Database** | [Dexie.js 4](https://dexie.org/) | IndexedDB wrapper providing reactive live queries and compound indexing |
 | **Schema Validation**| [Zod](https://zod.dev/) | Runtime validation for imports, backups, and entity integrity |
 | **Styling** | [Tailwind CSS v4](https://tailwindcss.com/) | High-performance utility-first styling with zinc/neutral dark palette |
-| **Drag & Drop** | [@dnd-kit](https://dndkit.com/) | Accessible, performant matrix drag-and-drop interactions |
-| **Motion** | [Framer Motion](https://www.framer.com/motion/) | Spring-based layout animations, slide drawers, and modal transitions |
+| **Drag & Drop** | [@dnd-kit/react](https://dndkit.com/) | Mouse, touch and keyboard dragging in the matrix |
 | **Command Menu** | [cmdk](https://cmdk.paco.me/) | Unstyled, accessible React command palette component |
 | **Icons** | [Lucide React](https://lucide.dev/) | Clean, consistent UI iconography |
 | **Build & Test** | [Vite 6](https://vite.dev/) + [Vitest](https://vitest.dev/) | Sub-second HMR dev server and fast unit test runner |

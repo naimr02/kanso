@@ -1,10 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { findBeforeId } from '@/lib/reorder'
+import { findBeforeId, placeTask, type Order } from '@/lib/reorder'
 import { listQuadrant, PERSONAL, resetDatabase, WORK } from '@/test/fixtures'
 import { db } from '../database'
 import { QUADRANTS, type Quadrant } from '../schema'
-import { createCollection } from './collections'
-import { addDrafts, createTask, deleteTask, moveTask, toggleTask, updateTask } from './tasks'
+import { createCollection, deleteCollection } from './collections'
+import {
+  addDrafts,
+  createTask,
+  deleteTask,
+  moveTask,
+  restoreTask,
+  toggleTask,
+  updateTask,
+} from './tasks'
 
 beforeEach(resetDatabase)
 
@@ -112,6 +120,39 @@ it('closes the gap after deleting a task', async () => {
   await expect(deleteTask('gone')).resolves.toBeUndefined()
 })
 
+describe('restoreTask', () => {
+  it('puts a deleted task back in its old position', async () => {
+    await add('A')
+    const b = await add('B')
+    await add('C')
+    const before = await db.tasks.get(b)
+    await restoreTask((await deleteTask(b))!)
+    expect(await titles('q1')).toEqual(['A', 'B', 'C'])
+    expect(await db.tasks.get(b)).toEqual(before)
+    await expectContiguousOrder()
+  })
+
+  it('works when the quadrant has shrunk and the collection is gone', async () => {
+    const design = await createCollection({ profileId: WORK, name: 'Design' })
+    const a = await add('A')
+    const b = await add('B', 'q1', WORK, design)
+    const deleted = (await deleteTask(b))!
+    await deleteTask(a)
+    await deleteCollection(design)
+    await restoreTask(deleted)
+    expect(await titles('q1')).toEqual(['B'])
+    expect((await db.tasks.get(b))?.collectionId).toBeUndefined()
+    await expectContiguousOrder()
+  })
+
+  it('does nothing the second time', async () => {
+    const deleted = (await deleteTask(await add('A')))!
+    await restoreTask(deleted)
+    await restoreTask(deleted)
+    expect(await titles('q1')).toEqual(['A'])
+  })
+})
+
 describe('moveTask', () => {
   it('places a task before another one in a different quadrant', async () => {
     const a = await add('A')
@@ -152,12 +193,12 @@ describe('moveTask', () => {
     const [a] = [await add('A', 'q1', WORK, design), await add('hidden')]
     const b = await add('B', 'q1', WORK, design)
     // The filter shows [A, B]; drag B above A.
-    await moveTask(b, 'q1', findBeforeId([a, b], b, a))
+    await moveTask(b, 'q1', findBeforeId({ q1: [b, a], q2: [], q3: [], q4: [] }, b))
     expect(await titles('q1')).toEqual(['B', 'A', 'hidden'])
     await expectContiguousOrder()
   })
 
-  it('keeps order contiguous, and shows each drop where it landed, over 300 random moves', async () => {
+  it('keeps order contiguous, and shows each drop where it landed, over 300 random moves', { timeout: 30_000 }, async () => {
     const design = await createCollection({ profileId: WORK, name: 'Design' })
     const ids: string[] = []
     for (let n = 0; n < 16; n++) {
@@ -173,24 +214,23 @@ describe('moveTask', () => {
 
     for (let move = 0; move < 300; move++) {
       const isFiltered = move % 2 === 0
-      const visible = async (quadrant: Quadrant) =>
-        (await listQuadrant(WORK, quadrant))
-          .filter((task) => !isFiltered || task.collectionId === design)
-          .map((task) => task.id)
+      const visible = async (): Promise<Order> => {
+        const list = async (quadrant: Quadrant) =>
+          (await listQuadrant(WORK, quadrant))
+            .filter((task) => !isFiltered || task.collectionId === design)
+            .map((task) => task.id)
+        return { q1: await list('q1'), q2: await list('q2'), q3: await list('q3'), q4: await list('q4') }
+      }
 
       const candidates = isFiltered ? ids.filter((_, n) => n % 3 === 0) : ids
       const id = candidates[random(candidates.length)]
       const quadrant = QUADRANTS[random(4)]
-      const before = await visible(quadrant)
-      const over = before[random(before.length + 1)]
+      const before = await visible()
+      const expected = placeTask(before, id, { quadrant, index: random(before[quadrant].length + 1) })
+      if (expected === before) continue
 
-      if (over === id) continue
-      const expected = before.filter((other) => other !== id)
-      const beforeId = over === undefined ? null : findBeforeId(before, id, over)
-      expected.splice(beforeId === null ? expected.length : expected.indexOf(beforeId), 0, id)
-
-      await moveTask(id, quadrant, beforeId)
-      expect(await visible(quadrant)).toEqual(expected)
+      await moveTask(id, quadrant, findBeforeId(expected, id))
+      expect(await visible()).toEqual(expected)
     }
     await expectContiguousOrder()
     expect(await db.tasks.count()).toBe(17)

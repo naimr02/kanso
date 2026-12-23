@@ -1,10 +1,13 @@
 // Live, filtered tasks of one workspace
 
+import { useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, tasksOfWorkspace } from '@/db/database'
 import { type Quadrant, type Task } from '@/db/schema'
 import { matchesTimeframe, type TimeframeFilter } from '@/lib/dates'
 import { type CompletedTaskVisibility } from './usePreferences'
+
+const NO_TASKS: Task[] = []
 
 export interface TaskFilter {
   profileId: string
@@ -41,22 +44,22 @@ export function useTasks({
   // After a workspace switch, useLiveQuery returns the previous workspace's result
   // until the new query finishes.
   const isLoading = result?.profileId !== profileId
-  const tasks = isLoading ? [] : result.tasks
+  const tasks = isLoading ? NO_TASKS : result.tasks
 
-  const inQuadrant = (quadrant: Quadrant) => {
-    const list = tasks.filter((task) => task.quadrant === quadrant)
-    if (completedTaskVisibility !== 'bottom') return list
-    return [...list.filter((task) => !task.isCompleted), ...list.filter((task) => task.isCompleted)]
-  }
-
-  return {
-    tasks,
-    tasksByQuadrant: {
+  // Keeps its identity until the stored tasks change, which the canvas relies on.
+  const tasksByQuadrant = useMemo(() => {
+    const inQuadrant = (quadrant: Quadrant) => {
+      const list = tasks.filter((task) => task.quadrant === quadrant)
+      if (completedTaskVisibility !== 'bottom') return list
+      return [...list.filter((task) => !task.isCompleted), ...list.filter((task) => task.isCompleted)]
+    }
+    return {
       q1: inQuadrant('q1'),
       q2: inQuadrant('q2'),
       q3: inQuadrant('q3'),
       q4: inQuadrant('q4'),
-    },
-    isLoading,
-  }
+    }
+  }, [tasks, completedTaskVisibility])
+
+  return { tasks, tasksByQuadrant, isLoading }
 }

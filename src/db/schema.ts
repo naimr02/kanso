@@ -112,7 +112,6 @@ export const QUADRANT_META = {
     accentLight: 'rgba(244, 63, 94, 0.15)',
     border: 'rgba(244, 63, 94, 0.35)',
     shadow: 'rgba(244, 63, 94, 0.05)',
-    iconName: 'Flame',
   },
   q2: {
     label: 'Schedule',
@@ -121,7 +120,6 @@ export const QUADRANT_META = {
     accentLight: 'rgba(56, 189, 248, 0.15)',
     border: 'rgba(56, 189, 248, 0.35)',
     shadow: 'rgba(56, 189, 248, 0.05)',
-    iconName: 'CalendarDays',
   },
   q3: {
     label: 'Delegate',
@@ -130,15 +128,13 @@ export const QUADRANT_META = {
     accentLight: 'rgba(245, 158, 11, 0.15)',
     border: 'rgba(245, 158, 11, 0.35)',
     shadow: 'rgba(245, 158, 11, 0.05)',
-    iconName: 'Users',
   },
   q4: {
     label: 'Backlog',
     subtitle: 'Not Urgent & Not Important',
-    accent: '#71717a',   // zinc-500
-    accentLight: 'rgba(113, 113, 122, 0.15)',
-    border: 'rgba(113, 113, 122, 0.3)',
-    shadow: 'rgba(113, 113, 122, 0.05)',
-    iconName: 'Inbox',
+    accent: '#a1a1aa',   // zinc-400
+    accentLight: 'rgba(161, 161, 170, 0.15)',
+    border: 'rgba(161, 161, 170, 0.3)',
+    shadow: 'rgba(161, 161, 170, 0.05)',
   },
 } as const
