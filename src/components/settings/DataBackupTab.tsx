@@ -1,4 +1,4 @@
-// src/components/settings/DataBackupTab.tsx — Mobile-optimized Data & Backup settings tab with multi-profile support
+// src/components/settings/DataBackupTab.tsx — Export, import with a preview, and reset
 
 import { useState, useRef } from 'react'
 import { motion } from 'framer-motion'
@@ -12,156 +12,105 @@ import {
   Layers,
   Briefcase,
 } from 'lucide-react'
-import {
-  exportCurrentProfileJSON,
-  exportFullWorkspaceJSON,
-  exportCurrentProfileMarkdown,
-  exportFullWorkspaceMarkdown,
-  importFromJSONFile,
-  resetDatabaseToDefaults,
-  type ImportResult,
-} from '@/utils/exportImport'
+import { downloadText, exportFilename } from '@/backup/download'
+import { createBackup } from '@/backup/json'
+import { createMarkdown } from '@/backup/markdown'
+import { previewJson, previewMarkdown, type PendingImport } from '@/backup/preview'
+import { resetToSampleData } from '@/db/seed'
 import { useActiveProfile } from '@/hooks/useActiveProfile'
 import { cn } from '@/lib/utils'
+
+const IMPORT_BUTTON_CLASS =
+  'w-full sm:w-auto min-h-[48px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 active:scale-95 text-zinc-200 transition-all cursor-pointer shadow-sm'
+
+// A ref callback: messages appear at the top and previews at the bottom of a scrolling tab.
+const revealOnMount = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest' })
 
 export function DataBackupTab() {
   const { activeProfile, activeProfileId } = useActiveProfile()
 
-  const [isExporting, setIsExporting] = useState(false)
-  const [isImporting, setIsImporting] = useState(false)
-  const [importStatus, setImportStatus] = useState<{
-    type: 'success' | 'error'
-    message: string
-  } | null>(null)
-
-  // Reset Confirmation state
+  const [isBusy, setIsBusy] = useState(false)
+  const [status, setStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
+  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
-  const [isResetting, setIsResetting] = useState(false)
 
-  const fileInputRef = useRef<HTMLInputElement>(null)
+  const jsonInputRef = useRef<HTMLInputElement>(null)
+  const markdownInputRef = useRef<HTMLInputElement>(null)
 
-  // Export handlers
-  const handleExportCurrentJSON = async () => {
+  /** Run one action at a time and show how it failed, or its success message. */
+  const run = async (action: () => Promise<string | void>) => {
+    setIsBusy(true)
+    setStatus(null)
     try {
-      setIsExporting(true)
-      await exportCurrentProfileJSON(activeProfileId)
-    } catch {
-      setImportStatus({ type: 'error', message: 'Failed to generate workspace JSON backup.' })
-    } finally {
-      setIsExporting(false)
-    }
-  }
-
-  const handleExportFullJSON = async () => {
-    try {
-      setIsExporting(true)
-      await exportFullWorkspaceJSON()
-    } catch {
-      setImportStatus({ type: 'error', message: 'Failed to generate full workspace backup.' })
-    } finally {
-      setIsExporting(false)
-    }
-  }
-
-  const handleExportCurrentMarkdown = async () => {
-    try {
-      setIsExporting(true)
-      await exportCurrentProfileMarkdown(activeProfileId)
-    } catch {
-      setImportStatus({ type: 'error', message: 'Failed to generate Markdown export.' })
-    } finally {
-      setIsExporting(false)
-    }
-  }
-
-  const handleExportFullMarkdown = async () => {
-    try {
-      setIsExporting(true)
-      await exportFullWorkspaceMarkdown()
-    } catch {
-      setImportStatus({ type: 'error', message: 'Failed to generate combined Markdown export.' })
-    } finally {
-      setIsExporting(false)
-    }
-  }
-
-  // Import handler
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    setIsImporting(true)
-    setImportStatus(null)
-
-    const result: ImportResult = await importFromJSONFile(file)
-    if (result.success) {
-      if (result.type === 'single_profile') {
-        setImportStatus({
-          type: 'success',
-          message: `Successfully imported workspace "${result.profileName || 'Workspace'}" with ${result.taskCount ?? 0} tasks and ${result.collectionCount ?? 0} collections.`,
-        })
-      } else {
-        setImportStatus({
-          type: 'success',
-          message: `Successfully restored full backup: ${result.profileCount ?? 1} workspaces, ${result.taskCount ?? 0} tasks, and ${result.collectionCount ?? 0} collections.`,
-        })
-      }
-    } else {
-      setImportStatus({
-        type: 'error',
-        message: result.error || 'Failed to import backup file.',
-      })
-    }
-
-    setIsImporting(false)
-    if (fileInputRef.current) fileInputRef.current.value = ''
-  }
-
-  // Reset database handler
-  const handleResetDatabase = async () => {
-    if (!confirmReset) {
-      setConfirmReset(true)
-      return
-    }
-
-    setIsResetting(true)
-    try {
-      await resetDatabaseToDefaults()
-      setConfirmReset(false)
-      setImportStatus({
-        type: 'success',
-        message: 'Database reset to default template workspaces, tasks, and collections.',
-      })
+      const message = await action()
+      if (message) setStatus({ type: 'success', message })
     } catch (err) {
-      setImportStatus({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to reset database.',
-      })
+      setStatus({ type: 'error', message: err instanceof Error ? err.message : 'Something went wrong.' })
     } finally {
-      setIsResetting(false)
+      setIsBusy(false)
     }
   }
+
+  const exportJson = (label: string, profileId?: string) =>
+    run(async () => {
+      const backup = await createBackup(profileId)
+      downloadText(JSON.stringify(backup, null, 2), exportFilename(label, 'json'))
+    })
+
+  const exportMarkdown = (label: string, profileId?: string) =>
+    run(async () => {
+      downloadText(await createMarkdown(profileId), exportFilename(label, 'md'))
+    })
+
+  const handleFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    preview: (file: File) => Promise<PendingImport>
+  ) => {
+    const input = e.currentTarget
+    const file = input.files?.[0]
+    if (!file) return
+    setPendingImport(null)
+    await run(async () => setPendingImport(await preview(file)))
+    // Let the same file be chosen again.
+    input.value = ''
+  }
+
+  const handleConfirmImport = (pending: PendingImport) =>
+    run(async () => {
+      setPendingImport(null)
+      await pending.apply()
+      return pending.successMessage
+    })
+
+  const handleReset = () =>
+    run(async () => {
+      setConfirmReset(false)
+      await resetToSampleData()
+      return 'Kanso was reset to the default workspaces and sample tasks.'
+    })
 
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* Status notification */}
-      {importStatus && (
+      {status && (
         <motion.div
+          ref={revealOnMount}
+          role={status.type === 'error' ? 'alert' : 'status'}
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           className={cn(
             'p-3.5 rounded-xl text-xs flex items-start gap-2.5 border',
-            importStatus.type === 'success'
+            status.type === 'success'
               ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
               : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
           )}
         >
-          {importStatus.type === 'success' ? (
+          {status.type === 'success' ? (
             <CheckCircle2 size={16} className="shrink-0 mt-0.5" />
           ) : (
             <AlertTriangle size={16} className="shrink-0 mt-0.5" />
           )}
-          <span className="leading-relaxed">{importStatus.message}</span>
+          <span className="leading-relaxed whitespace-pre-line break-words min-w-0">{status.message}</span>
         </motion.div>
       )}
 
@@ -180,8 +129,8 @@ export function DataBackupTab() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
           <button
             type="button"
-            onClick={() => void handleExportCurrentJSON()}
-            disabled={isExporting}
+            onClick={() => void exportJson(`${activeProfile.name}-backup`, activeProfileId)}
+            disabled={isBusy}
             className="flex flex-col items-start min-h-[48px] p-4 rounded-xl border border-zinc-800 bg-zinc-950/40 hover:bg-zinc-800/60 hover:border-zinc-700 active:scale-[0.99] transition-all text-left cursor-pointer group shadow-sm"
           >
             <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200 group-hover:text-white mb-1">
@@ -189,14 +138,14 @@ export function DataBackupTab() {
               <span>Workspace JSON</span>
             </div>
             <p className="text-[11px] text-zinc-500 leading-normal">
-              Single-profile JSON backup (Schema v2) for {activeProfile.name}.
+              JSON backup of {activeProfile.name}, for restoring it later.
             </p>
           </button>
 
           <button
             type="button"
-            onClick={() => void handleExportCurrentMarkdown()}
-            disabled={isExporting}
+            onClick={() => void exportMarkdown(`${activeProfile.name}-tasks`, activeProfileId)}
+            disabled={isBusy}
             className="flex flex-col items-start min-h-[48px] p-4 rounded-xl border border-zinc-800 bg-zinc-950/40 hover:bg-zinc-800/60 hover:border-zinc-700 active:scale-[0.99] transition-all text-left cursor-pointer group shadow-sm"
           >
             <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200 group-hover:text-white mb-1">
@@ -225,8 +174,8 @@ export function DataBackupTab() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
           <button
             type="button"
-            onClick={() => void handleExportFullJSON()}
-            disabled={isExporting}
+            onClick={() => void exportJson('full-backup')}
+            disabled={isBusy}
             className="flex flex-col items-start min-h-[48px] p-4 rounded-xl border border-zinc-800 bg-zinc-950/40 hover:bg-zinc-800/60 hover:border-zinc-700 active:scale-[0.99] transition-all text-left cursor-pointer group shadow-sm"
           >
             <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200 group-hover:text-white mb-1">
@@ -234,14 +183,14 @@ export function DataBackupTab() {
               <span>Full Backup (JSON)</span>
             </div>
             <p className="text-[11px] text-zinc-500 leading-normal">
-              Complete multi-profile backup with schema v2 for full instance restore.
+              Every workspace in one file, for a full restore.
             </p>
           </button>
 
           <button
             type="button"
-            onClick={() => void handleExportFullMarkdown()}
-            disabled={isExporting}
+            onClick={() => void exportMarkdown('all-workspaces')}
+            disabled={isBusy}
             className="flex flex-col items-start min-h-[48px] p-4 rounded-xl border border-zinc-800 bg-zinc-950/40 hover:bg-zinc-800/60 hover:border-zinc-700 active:scale-[0.99] transition-all text-left cursor-pointer group shadow-sm"
           >
             <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200 group-hover:text-white mb-1">
@@ -258,33 +207,91 @@ export function DataBackupTab() {
       {/* 3. Import Section */}
       <div className="space-y-3 pt-3 border-t border-zinc-800/80">
         <div>
-          <h3 className="text-sm font-semibold text-zinc-200">Import Backup File</h3>
+          <h3 className="text-sm font-semibold text-zinc-200">Import</h3>
           <p className="text-xs text-zinc-500 mt-0.5">
-            Restore from a Single Profile backup or Full Workspace JSON file with Zod validation.
+            A JSON backup restores a workspace or all of Kanso. A Markdown file only adds tasks to
+            &ldquo;{activeProfile.name}&rdquo;. You see a preview before anything changes.
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isImporting}
-            className="w-full sm:w-auto min-h-[48px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-zinc-800 border border-zinc-700 hover:bg-zinc-700 active:scale-95 text-zinc-200 transition-all cursor-pointer shadow-sm"
+            onClick={() => jsonInputRef.current?.click()}
+            disabled={isBusy}
+            className={IMPORT_BUTTON_CLASS}
           >
             <Upload size={15} />
-            <span>{isImporting ? 'Validating & Importing…' : 'Select Backup (.json)'}</span>
+            <span>Restore JSON backup…</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => markdownInputRef.current?.click()}
+            disabled={isBusy}
+            className={IMPORT_BUTTON_CLASS}
+          >
+            <FileText size={15} />
+            <span>Add from Markdown…</span>
           </button>
           <input
-            ref={fileInputRef}
+            ref={jsonInputRef}
             type="file"
             accept=".json,application/json"
-            onChange={(e) => void handleFileChange(e)}
+            onChange={(e) => void handleFileChange(e, previewJson)}
             className="hidden"
+            aria-label="JSON backup file"
           />
-          <span className="text-[11px] text-zinc-500 text-center sm:text-left">
-            Supports Schema v1 & v2 (Auto-detected)
-          </span>
+          <input
+            ref={markdownInputRef}
+            type="file"
+            accept=".md,.markdown,text/markdown"
+            onChange={(e) => void handleFileChange(e, (file) => previewMarkdown(file, activeProfileId))}
+            className="hidden"
+            aria-label="Markdown file"
+          />
         </div>
+
+        {pendingImport && (
+          <div
+            ref={revealOnMount}
+            role="group"
+            aria-label="Import preview"
+            className={cn(
+              'p-4 rounded-xl border space-y-3 shadow-sm',
+              pendingImport.isDestructive
+                ? 'bg-rose-500/10 border-rose-500/30'
+                : 'bg-zinc-950/40 border-zinc-700'
+            )}
+          >
+            <p className="text-xs font-semibold text-zinc-100">{pendingImport.title}</p>
+            {pendingImport.details.map((detail) => (
+              <p key={detail} className="text-xs text-zinc-300 leading-relaxed break-words">
+                {detail}
+              </p>
+            ))}
+            <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => void handleConfirmImport(pendingImport)}
+                className={cn(
+                  'w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold active:scale-95 transition-all cursor-pointer',
+                  pendingImport.isDestructive
+                    ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                    : 'bg-white hover:bg-zinc-200 text-zinc-950'
+                )}
+              >
+                {pendingImport.confirmLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 4. Reset Database Section */}
@@ -292,7 +299,7 @@ export function DataBackupTab() {
         <div>
           <h3 className="text-sm font-semibold text-rose-400">Danger Zone: Reset Database</h3>
           <p className="text-xs text-zinc-500 mt-0.5">
-            Clear all IndexedDB storage and reseed default template workspaces and tasks.
+            Delete every workspace, then start again with the default ones and sample tasks.
           </p>
         </div>
 
@@ -304,11 +311,11 @@ export function DataBackupTab() {
             <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => void handleResetDatabase()}
-                disabled={isResetting}
+                onClick={() => void handleReset()}
+                disabled={isBusy}
                 className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 active:scale-95 text-white transition-all cursor-pointer text-center"
               >
-                {isResetting ? 'Resetting…' : 'Confirm Reset All Data'}
+                Confirm Reset All Data
               </button>
               <button
                 type="button"

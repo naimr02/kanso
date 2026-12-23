@@ -29,6 +29,7 @@ export interface SettingsModalProps {
   isOpen: boolean
   onClose: () => void
   initialTab?: SettingsTab
+  profileId: string
 }
 
 const TABS: { id: SettingsTab; label: string; icon: typeof Database }[] = [
@@ -51,6 +52,7 @@ export function SettingsModal({
   isOpen,
   onClose,
   initialTab = 'data',
+  profileId,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab)
   const dragControls = useDragControls()
@@ -370,27 +372,6 @@ export function SettingsModal({
                           </motion.div>
                         )}
                       </div>
-
-                      {/* App Health Status Diagnostics */}
-                      <div className="space-y-2.5 pt-2 border-t border-zinc-800/80">
-                        <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                          Diagnostics & App Status
-                        </h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                          <div className="p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-800/80 flex flex-col gap-1">
-                            <span className="text-zinc-500 text-[11px]">IndexedDB</span>
-                            <span className="font-mono text-zinc-200 font-medium">v2 (Multi-Profile)</span>
-                          </div>
-                          <div className="p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-800/80 flex flex-col gap-1">
-                            <span className="text-zinc-500 text-[11px]">Offline PWA</span>
-                            <span className="font-mono text-emerald-400 font-medium">Precache Ready</span>
-                          </div>
-                          <div className="p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-800/80 flex flex-col gap-1">
-                            <span className="text-zinc-500 text-[11px]">Build Version</span>
-                            <span className="font-mono text-zinc-200 font-medium">v0.1.0 Strict</span>
-                          </div>
-                        </div>
-                      </div>
                     </motion.div>
                   )}
 
@@ -403,7 +384,7 @@ export function SettingsModal({
                       exit={{ opacity: 0, y: -8, filter: 'blur(2px)' }}
                       transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
                     >
-                      <CollectionManager />
+                      <CollectionManager profileId={profileId} />
                     </motion.div>
                   )}
 
@@ -475,12 +456,6 @@ export function SettingsModal({
                         </div>
 
                         <div className="divide-y divide-zinc-800 border border-zinc-800 rounded-xl overflow-hidden bg-zinc-950/40 text-xs">
-                          <div className="flex items-center justify-between p-3.5">
-                            <span className="text-zinc-300 font-medium">Drag & Drop Tasks</span>
-                            <span className="text-zinc-400 font-mono text-[11px] bg-zinc-800 border border-zinc-700 px-2 py-0.5 rounded">
-                              250ms press & hold
-                            </span>
-                          </div>
                           <div className="flex items-center justify-between p-3.5">
                             <span className="text-zinc-300 font-medium">Dismiss Drawers & Sheets</span>
                             <span className="text-zinc-400 font-mono text-[11px] bg-zinc-800 border border-zinc-700 px-2 py-0.5 rounded">

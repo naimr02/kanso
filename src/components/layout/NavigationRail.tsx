@@ -13,7 +13,6 @@ import {
 } from 'lucide-react'
 import { type Collection } from '@/db'
 import { useActiveProfile } from '@/hooks/useActiveProfile'
-import { useSaveStatus } from '@/hooks/useSaveStatus'
 import { type SettingsTab } from '@/components/settings/SettingsModal'
 import { cn } from '@/lib/utils'
 
@@ -43,7 +42,6 @@ export function NavigationRail({
   onCloseMobile,
 }: NavigationRailProps) {
   const { activeProfile } = useActiveProfile()
-  const saveStatus = useSaveStatus()
 
   // ── Escape Key Listener to dismiss mobile drawer ──────────────────────────
   const handleKeyDown = useCallback(
@@ -257,28 +255,8 @@ export function NavigationRail({
                 </div>
               </div>
 
-              {/* Mobile Footer Section (IndexedDB Health Pill + Settings Button) */}
+              {/* Mobile Footer Section */}
               <div className="flex flex-col gap-3 pt-4 border-t border-zinc-800/80">
-                {/* Health & Storage Pill */}
-                <div
-                  className="px-3.5 py-2 bg-zinc-900/80 rounded-lg border border-zinc-800 flex items-center justify-between text-xs text-zinc-400 select-none shadow-sm cursor-default"
-                  title={saveStatus.tooltipText}
-                  aria-label={`Task save status: ${saveStatus.statusLabel}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={cn(
-                        'w-2 h-2 rounded-full shrink-0 transition-colors',
-                        saveStatus.dotColorClass
-                      )}
-                    />
-                    <span className="text-xs font-medium text-zinc-300">
-                      {saveStatus.statusLabel}
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-mono text-zinc-500">IndexedDB</span>
-                </div>
-
                 {/* Settings Button (h-11 tap target) */}
                 <button
                   type="button"
@@ -474,48 +452,6 @@ export function NavigationRail({
 
         {/* ── Bottom section ── */}
         <div className={cn('flex flex-col px-2 pb-4 gap-2', !isExpanded && 'items-center')}>
-          {/* Real-time Task Saving Progress Indicator */}
-          <AnimatePresence initial={false}>
-            {isExpanded ? (
-              <motion.div
-                key="save-status-expanded"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="mx-1 px-3 py-1.5 bg-[#18181b] rounded-full border border-[#27272a] flex items-center justify-center gap-2 select-none w-[calc(100%-8px)] shadow-sm cursor-default"
-                title={saveStatus.tooltipText}
-                aria-label={`Task save status: ${saveStatus.statusLabel}`}
-              >
-                <div
-                  className={cn(
-                    'w-1.5 h-1.5 rounded-full shrink-0 transition-colors',
-                    saveStatus.dotColorClass
-                  )}
-                />
-                <span className="text-[11px] text-zinc-300 font-medium tracking-tight">
-                  {saveStatus.statusLabel}
-                </span>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="save-status-collapsed"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="w-10 h-6 flex items-center justify-center rounded-full mb-1 select-none cursor-default"
-                title={`${saveStatus.statusLabel}: ${saveStatus.tooltipText}`}
-                aria-label={`Task save status: ${saveStatus.statusLabel}`}
-              >
-                <div
-                  className={cn(
-                    'w-2 h-2 rounded-full transition-colors',
-                    saveStatus.dotColorClass
-                  )}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-
           {/* Keyboard hint (expanded only) */}
           <AnimatePresence initial={false}>
             {isExpanded && (

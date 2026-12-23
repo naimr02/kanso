@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ChevronDown, Check, Calendar, AlertCircle, Clock, ListFilter } from 'lucide-react'
-import { type TimeframeFilter } from '@/hooks/useMatrixFilter'
+import { type TimeframeFilter } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 
 interface TimeFilterDropdownProps {

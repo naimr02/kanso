@@ -9,7 +9,8 @@ import {
   Trash2, ArrowRightLeft, MoreHorizontal
 } from 'lucide-react'
 import { type Task, QUADRANT_META, type Quadrant } from '@/db'
-import { formatRelativeDate, isUrgentDate, cn } from '@/lib/utils'
+import { formatRelativeDate, isUrgentDate } from '@/lib/dates'
+import { cn } from '@/lib/utils'
 
 interface TaskCardProps {
   task: Task
@@ -250,9 +251,9 @@ export function TaskCard({
       </div>
 
       {/* Footer metadata */}
-      {(task.tags && task.tags.length > 0) || task.priority ? (
+      {task.tags && task.tags.length > 0 ? (
         <div className="flex items-center gap-2 pl-8 flex-wrap">
-          {task.tags?.map((tag) => (
+          {task.tags.map((tag) => (
             <span
               key={tag}
               className="text-[11px] font-medium text-zinc-500 flex items-center gap-1"
@@ -264,11 +265,6 @@ export function TaskCard({
               {tag}
             </span>
           ))}
-          {task.priority && (
-            <span className="text-[11px] font-mono bg-[#27272a] px-1.5 py-0.5 rounded text-zinc-300 tracking-wider">
-              {task.priority.toUpperCase()}
-            </span>
-          )}
         </div>
       ) : null}
     </motion.div>

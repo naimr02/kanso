@@ -12,14 +12,12 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
-import {
-  sortableKeyboardCoordinates,
-  arrayMove,
-} from '@dnd-kit/sortable'
+import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { QuadrantPanel } from './QuadrantPanel'
 import { TaskCard } from './TaskCard'
 import { type Task, type Quadrant } from '@/db'
 import { type CompletedTaskVisibility } from '@/hooks/usePreferences'
+import { findBeforeId } from '@/lib/reorder'
 
 type QuadrantTasksMap = Record<Quadrant, Task[]>
 
@@ -28,8 +26,8 @@ interface EisenhowerCanvasProps {
   completedTaskVisibility?: CompletedTaskVisibility
   onToggleComplete: (id: string) => Promise<void>
   onDelete: (id: string) => Promise<void>
-  onMove: (id: string, toQuadrant: Quadrant, toOrder?: number) => Promise<void>
-  onReorder: (quadrant: Quadrant, orderedIds: string[]) => Promise<void>
+  /** Without `beforeId`, the task goes to the end of the quadrant. */
+  onMove: (id: string, toQuadrant: Quadrant, beforeId?: string | null) => Promise<void>
   onCreateTask: (quadrant: Quadrant, title: string) => Promise<void>
   onOpenCreateModal?: (quadrant: Quadrant) => void
   onTaskClick: (task: Task) => void
@@ -41,7 +39,6 @@ export function EisenhowerCanvas({
   onToggleComplete,
   onDelete,
   onMove,
-  onReorder,
   onCreateTask,
   onOpenCreateModal,
   onTaskClick,
@@ -103,23 +100,17 @@ export function EisenhowerCanvas({
       const targetQuadrant = findQuadrantForTask(overId)
       if (!targetQuadrant) return
 
-      if (sourceQuadrant === targetQuadrant) {
-        // Same quadrant: reorder
-        const currentTasks = tasksByQuadrant[sourceQuadrant]
-        const oldIndex = currentTasks.findIndex((t) => t.id === taskId)
-        const newIndex = currentTasks.findIndex((t) => t.id === overId)
-        if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
-          const reordered = arrayMove(currentTasks, oldIndex, newIndex)
-          await onReorder(sourceQuadrant, reordered.map((t) => t.id))
-        }
-      } else {
-        // Different quadrant: move to position
-        const targetTasks = tasksByQuadrant[targetQuadrant]
-        const newOrder = targetTasks.findIndex((t) => t.id === overId)
-        await onMove(taskId, targetQuadrant, Math.max(0, newOrder))
-      }
+      if (taskId === overId) return
+
+      // With completed tasks at the bottom, each quadrant shows two separate lists,
+      // so a position is only meaningful among tasks in the same state.
+      const task = tasksByQuadrant[sourceQuadrant].find((t) => t.id === taskId)
+      const visible = tasksByQuadrant[targetQuadrant].filter(
+        (t) => completedTaskVisibility !== 'bottom' || t.isCompleted === task?.isCompleted
+      )
+      await onMove(taskId, targetQuadrant, findBeforeId(visible.map((t) => t.id), taskId, overId))
     },
-    [findQuadrantForTask, tasksByQuadrant, onMove, onReorder]
+    [findQuadrantForTask, tasksByQuadrant, completedTaskVisibility, onMove]
   )
 
   const quadrants: Quadrant[] = ['q1', 'q2', 'q3', 'q4']

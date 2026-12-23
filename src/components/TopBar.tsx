@@ -1,11 +1,11 @@
 // src/components/TopBar.tsx — Sticky top application bar with workspace profile switcher, breadcrumbs, timeframe dropdown, and actions
 
-import { BarChart2, Search, Plus, Download, Edit3 } from 'lucide-react'
+import { Search, Plus, Download, Edit3 } from 'lucide-react'
 import { type Collection } from '@/db'
-import { type TimeframeFilter } from '@/hooks/useMatrixFilter'
 import { useActiveProfile } from '@/hooks/useActiveProfile'
 import { TimeFilterDropdown } from './layout/TimeFilterDropdown'
 import { ProfilePopover } from './layout/ProfilePopover'
+import { type TimeframeFilter } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 
 interface TopBarProps {
@@ -19,7 +19,6 @@ interface TopBarProps {
   onMobileMenuToggle: () => void
   onEditActiveCollection?: (collection: Collection) => void
   onOpenSettings?: () => void
-  onOpenOverview?: () => void
 }
 
 export function TopBar({
@@ -33,7 +32,6 @@ export function TopBar({
   onMobileMenuToggle,
   onEditActiveCollection,
   onOpenSettings,
-  onOpenOverview,
 }: TopBarProps) {
   const { activeProfile } = useActiveProfile()
   const activeCollection = collections.find((c) => c.id === activeCollectionId)
@@ -137,16 +135,6 @@ export function TopBar({
 
         {/* Icon buttons */}
         <div className="flex items-center gap-1 text-zinc-400">
-          {/* Overview & Velocity Analytics Button */}
-          <button
-            onClick={() => onOpenOverview?.()}
-            className="p-1.5 hover:text-zinc-200 hover:bg-[#18181b] rounded transition-colors cursor-pointer"
-            aria-label="View workspace overview and velocity analytics"
-            title="Overview & Velocity Analytics"
-          >
-            <BarChart2 size={18} />
-          </button>
-
           {/* Global Search / Command Palette */}
           <button
             onClick={onCommandPalette}

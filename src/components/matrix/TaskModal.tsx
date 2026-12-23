@@ -17,19 +17,23 @@ import {
   CornerDownLeft,
 } from 'lucide-react'
 import { type Task, type Quadrant, QUADRANT_META, type Collection } from '@/db'
-import { useCollections } from '@/hooks/useCollections'
-import { formatRelativeDate, cn } from '@/lib/utils'
+import { type NewTask, type TaskPatch } from '@/db/repositories/tasks'
+import { addDays, formatRelativeDate, today } from '@/lib/dates'
+import { cn } from '@/lib/utils'
+
+type TaskContent = Omit<NewTask, 'profileId'>
 
 export interface TaskModalProps {
   isOpen: boolean
   task?: Task | null
   initialQuadrant?: Quadrant
   initialCollectionId?: string | null
+  /** The active workspace's collections. */
+  collections: Collection[]
   onClose: () => void
-  onCreate?: (taskData: Omit<Task, 'id' | 'createdAt' | 'updatedAt' | 'order'>) => Promise<string | void>
-  onUpdate?: (id: string, data: Partial<Omit<Task, 'id' | 'createdAt'>>) => Promise<void>
-  onDelete?: (id: string) => Promise<void>
-  onMove?: (id: string, toQuadrant: Quadrant) => Promise<void>
+  onCreate: (content: TaskContent) => Promise<void>
+  onUpdate: (id: string, patch: TaskPatch) => Promise<void>
+  onDelete: (id: string) => Promise<void>
 }
 
 const QUADRANTS: { id: Quadrant; label: string; icon: typeof Flame }[] = [
@@ -68,30 +72,49 @@ const QUADRANT_STYLES: Record<Quadrant, {
 
 type DatePreset = 'none' | 'today' | 'tomorrow' | 'next_week' | 'custom'
 
-export function TaskModal({
-  isOpen,
+/**
+ * The form reads its props once, when it mounts. While it is open, nothing that
+ * happens elsewhere (a new collection, another tab) can overwrite what was typed.
+ */
+export function TaskModal({ isOpen, ...props }: TaskModalProps) {
+  if (!isOpen) return null
+  return <TaskDialog key={props.task?.id ?? 'new'} {...props} />
+}
+
+function TaskDialog({
   task,
   initialQuadrant = 'q1',
   initialCollectionId,
+  collections,
   onClose,
   onCreate,
   onUpdate,
   onDelete,
-  onMove,
-}: TaskModalProps) {
+}: Omit<TaskModalProps, 'isOpen'>) {
   const isEditMode = Boolean(task)
-  const { collections } = useCollections()
 
   // Form State
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [quadrant, setQuadrant] = useState<Quadrant>(initialQuadrant)
-  const [collectionId, setCollectionId] = useState<string | undefined>(undefined)
-  const [dueDate, setDueDate] = useState<string>('')
+  const [title, setTitle] = useState(task?.title ?? '')
+  const [description, setDescription] = useState(task?.description ?? '')
+  const [quadrant, setQuadrant] = useState<Quadrant>(task?.quadrant ?? initialQuadrant)
+  const [chosenCollectionId, setCollectionId] = useState<string | undefined>(() => {
+    if (task) return task.collectionId
+    return (
+      initialCollectionId ??
+      collections.find((c) => c.slug === 'engineering')?.id ??
+      collections[0]?.id
+    )
+  })
+  const [dueDate, setDueDate] = useState(task?.dueDate ?? '')
   const [tagInput, setTagInput] = useState('')
-  const [tags, setTags] = useState<string[]>([])
-  const [datePreset, setDatePreset] = useState<DatePreset>('none')
+  const [tags, setTags] = useState<string[]>(task?.tags ?? [])
+  const [datePreset, setDatePreset] = useState<DatePreset>(task?.dueDate ? 'custom' : 'none')
   const [isCustomDateOpen, setIsCustomDateOpen] = useState(false)
+
+  // The chosen collection may be deleted elsewhere while the form is open.
+  const collectionId = collections.some((c) => c.id === chosenCollectionId)
+    ? chosenCollectionId
+    : undefined
 
   // UX & Validation state
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -101,76 +124,20 @@ export function TaskModal({
   const titleInputRef = useRef<HTMLInputElement>(null)
   const modalContainerRef = useRef<HTMLDivElement>(null)
 
-  // Initialize form values whenever task or open state changes
+  // Autofocus title input after modal finishes animating in
   useEffect(() => {
-    if (isOpen) {
-      if (task) {
-        setTitle(task.title)
-        setDescription(task.description ?? '')
-        setQuadrant(task.quadrant)
-        setCollectionId(task.collectionId ?? undefined)
-        setTags(task.tags ?? [])
-
-        if (task.dueDate) {
-          const dateOnly = task.dueDate.split('T')[0]
-          setDueDate(dateOnly)
-          setDatePreset('custom')
-        } else {
-          setDueDate('')
-          setDatePreset('none')
-        }
-      } else {
-        // Create mode
-        setTitle('')
-        setDescription('')
-        setQuadrant(initialQuadrant)
-        
-        // Find default collection: active collection, or #engineering, or first collection
-        const defaultCollection = initialCollectionId
-          ? initialCollectionId
-          : collections.find((c: Collection) => c.slug === 'engineering')?.id ?? collections[0]?.id
-
-        setCollectionId(defaultCollection)
-        setDueDate('')
-        setDatePreset('none')
-        setTags([])
-      }
-
-      setConfirmDelete(false)
-      setValidationError('')
-      setIsCustomDateOpen(false)
-
-      // Autofocus title input after modal finishes animating in
-      const timer = setTimeout(() => {
-        titleInputRef.current?.focus()
-      }, 50)
-      return () => clearTimeout(timer)
-    }
-  }, [isOpen, task, initialQuadrant, initialCollectionId, collections])
+    const timer = setTimeout(() => titleInputRef.current?.focus(), 50)
+    return () => clearTimeout(timer)
+  }, [])
 
   // Preset Date Handlers
   const handleSetDatePreset = useCallback((preset: DatePreset) => {
     setDatePreset(preset)
-    const now = new Date()
-
-    if (preset === 'none') {
-      setDueDate('')
-      setIsCustomDateOpen(false)
-    } else if (preset === 'today') {
-      const todayStr = now.toISOString().split('T')[0]
-      setDueDate(todayStr)
-      setIsCustomDateOpen(false)
-    } else if (preset === 'tomorrow') {
-      const tomorrow = new Date(now.getTime() + 86400000)
-      setDueDate(tomorrow.toISOString().split('T')[0])
-      setIsCustomDateOpen(false)
-    } else if (preset === 'next_week') {
-      const nextWeek = new Date(now.getTime() + 7 * 86400000)
-      setDueDate(nextWeek.toISOString().split('T')[0])
-      setIsCustomDateOpen(false)
-    } else if (preset === 'custom') {
-      setIsCustomDateOpen(true)
-    }
+    setIsCustomDateOpen(preset === 'custom')
+    if (preset === 'none') setDueDate('')
+    if (preset === 'today') setDueDate(today())
+    if (preset === 'tomorrow') setDueDate(addDays(today(), 1))
+    if (preset === 'next_week') setDueDate(addDays(today(), 7))
   }, [])
 
   // Save / Submit Handler
@@ -186,42 +153,19 @@ export function TaskModal({
     setValidationError('')
 
     try {
-      // Calculate ISO date if due date is set (end of that day 23:59:59)
-      let isoDueDate: string | undefined = undefined
-      if (dueDate) {
-        const [year, month, day] = dueDate.split('-').map(Number)
-        if (year && month && day) {
-          const dateObj = new Date(year, month - 1, day, 23, 59, 59, 999)
-          isoDueDate = dateObj.toISOString()
-        }
+      const content = {
+        title: trimmedTitle,
+        description: description.trim() || undefined,
+        quadrant,
+        collectionId,
+        dueDate: dueDate || undefined,
+        tags: tags.length > 0 ? tags : undefined,
       }
 
-      if (isEditMode && task) {
-        if (onUpdate) {
-          await onUpdate(task.id, {
-            title: trimmedTitle,
-            description: description.trim() || undefined,
-            quadrant,
-            collectionId: collectionId || undefined,
-            dueDate: isoDueDate,
-            tags: tags.length > 0 ? tags : undefined,
-          })
-        }
-        if (onMove && task.quadrant !== quadrant) {
-          await onMove(task.id, quadrant)
-        }
+      if (task) {
+        await onUpdate(task.id, content)
       } else {
-        if (onCreate) {
-          await onCreate({
-            title: trimmedTitle,
-            description: description.trim() || undefined,
-            quadrant,
-            collectionId: collectionId || undefined,
-            dueDate: isoDueDate,
-            isCompleted: false,
-            tags: tags.length > 0 ? tags : undefined,
-          })
-        }
+        await onCreate({ ...content, isCompleted: false })
       }
 
       onClose()
@@ -237,17 +181,15 @@ export function TaskModal({
     quadrant,
     collectionId,
     tags,
-    isEditMode,
     task,
     onUpdate,
-    onMove,
     onCreate,
     onClose,
   ])
 
   // Delete Handler
   const handleDelete = useCallback(async () => {
-    if (!task || !onDelete) return
+    if (!task) return
 
     if (!confirmDelete) {
       setConfirmDelete(true)
@@ -296,13 +238,10 @@ export function TaskModal({
     setTags((prev) => prev.filter((t) => t !== tagToRemove))
   }, [])
 
-  if (typeof document === 'undefined' || !isOpen) return null
-
   const activeMeta = QUADRANT_META[quadrant]
 
   return createPortal(
     <AnimatePresence>
-      {isOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto"
           onKeyDown={handleKeyDown}
@@ -455,7 +394,7 @@ export function TaskModal({
                   </label>
                   {dueDate && (
                     <span className="text-[11px] text-zinc-400">
-                      {formatRelativeDate(new Date(dueDate).toISOString())}
+                      {formatRelativeDate(dueDate)}
                     </span>
                   )}
                 </div>
@@ -637,7 +576,6 @@ export function TaskModal({
             </div>
           </motion.div>
         </div>
-      )}
     </AnimatePresence>,
     document.body
   )

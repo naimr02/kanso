@@ -1,4 +1,4 @@
-// src/App.tsx — Root application shell orchestrating all state, profiles, overview analytics, and modals
+// src/App.tsx — Root application shell orchestrating all state, profiles, and modals
 
 import { useState, useCallback, useEffect } from 'react'
 import { type Task, type Quadrant, type Collection } from '@/db'
@@ -7,8 +7,20 @@ import { useCollections } from '@/hooks/useCollections'
 import { usePreferences } from '@/hooks/usePreferences'
 import { useActiveProfile } from '@/hooks/useActiveProfile'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
-import { type TimeframeFilter } from '@/hooks/useMatrixFilter'
-import { seedDatabaseIfEmpty } from '@/db/database'
+import {
+  createCollection,
+  deleteCollection,
+  updateCollection,
+} from '@/db/repositories/collections'
+import {
+  createTask,
+  deleteTask,
+  moveTask,
+  toggleTask,
+  updateTask,
+  type NewTask,
+} from '@/db/repositories/tasks'
+import { type TimeframeFilter } from '@/lib/dates'
 import { NavigationRail } from '@/components/layout/NavigationRail'
 import { TopBar } from '@/components/TopBar'
 import { EisenhowerCanvas } from '@/components/EisenhowerCanvas'
@@ -16,7 +28,6 @@ import { CommandPalette } from '@/components/CommandPalette'
 import { TaskModal } from '@/components/matrix/TaskModal'
 import { CollectionModal } from '@/components/matrix/CollectionModal'
 import { SettingsModal, type SettingsTab } from '@/components/settings/SettingsModal'
-import { OverviewDrawer } from '@/components/analytics/OverviewDrawer'
 import { OnboardingModal, isOnboardingCompleted } from '@/components/onboarding/OnboardingModal'
 
 export default function App() {
@@ -26,11 +37,11 @@ export default function App() {
   // ── UI State ─────────────────────────────────────────────────────────────
   const [isRailExpanded, setIsRailExpanded] = useState(true)
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false)
-  const [isOverviewOpen, setIsOverviewOpen] = useState(false)
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(() => !isOnboardingCompleted())
   const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null)
   const [timeframe, setTimeframe] = useState<TimeframeFilter>('all')
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   // ── User Preferences ─────────────────────────────────────────────────────
   const { preferences } = usePreferences()
@@ -49,39 +60,25 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('data')
 
   // ── Data Scoped to Active Profile Workspace ──────────────────────────────
-  const {
-    tasksByQuadrant,
-    createTask,
-    updateTask,
-    deleteTask,
-    toggleComplete,
-    moveTask,
-    reorderTasks,
-  } = useTasks({
+  const { tasksByQuadrant } = useTasks({
     profileId: activeProfileId,
-    collectionId: activeCollectionId === null ? undefined : activeCollectionId,
+    collectionId: activeCollectionId,
     timeframe,
     completedTaskVisibility: preferences.completedTaskVisibility,
   })
 
-  const {
-    collections,
-    createCollection,
-    updateCollection,
-    deleteCollection,
-  } = useCollections(activeProfileId)
+  const { collections, isLoading: areCollectionsLoading } = useCollections(activeProfileId)
 
   // Reset active collection if it does not exist in the newly selected workspace
   useEffect(() => {
-    if (activeCollectionId && collections.length > 0 && !collections.some((c) => c.id === activeCollectionId)) {
+    if (
+      activeCollectionId &&
+      !areCollectionsLoading &&
+      !collections.some((c) => c.id === activeCollectionId)
+    ) {
       setActiveCollectionId(null)
     }
-  }, [activeProfileId, collections, activeCollectionId])
-
-  // ── Seed on first launch ──────────────────────────────────────────────────
-  useEffect(() => {
-    void seedDatabaseIfEmpty()
-  }, [])
+  }, [collections, areCollectionsLoading, activeCollectionId])
 
   // ── Responsive rail default ───────────────────────────────────────────────
   useEffect(() => {
@@ -127,16 +124,9 @@ export default function App() {
 
   const handleCreateCollection = useCallback(
     async (name: string, color?: string) => {
-      await createCollection(name, color)
+      await createCollection({ profileId: activeProfileId, name, color })
     },
-    [createCollection]
-  )
-
-  const handleUpdateCollection = useCallback(
-    async (id: string, updates: { name?: string; color?: string }) => {
-      await updateCollection(id, updates)
-    },
-    [updateCollection]
+    [activeProfileId]
   )
 
   const handleDeleteCollection = useCallback(
@@ -146,7 +136,7 @@ export default function App() {
         setActiveCollectionId(null)
       }
     },
-    [deleteCollection, activeCollectionId]
+    [activeCollectionId]
   )
 
   // ── Settings Modal Handlers ───────────────────────────────────────────────
@@ -159,65 +149,46 @@ export default function App() {
     setIsSettingsOpen(false)
   }, [])
 
-  // ── Overview Drawer Handlers ──────────────────────────────────────────────
-  const handleOpenOverview = useCallback(() => {
-    setIsOverviewOpen(true)
-  }, [])
-
-  const handleCloseOverview = useCallback(() => {
-    setIsOverviewOpen(false)
-  }, [])
-
   // ── Task Action Handlers ──────────────────────────────────────────────────
+  // For actions with no form to show an error in.
+  const report = useCallback(async (action: Promise<unknown>) => {
+    try {
+      await action
+      setActionError(null)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Your last change could not be saved.')
+    }
+  }, [])
+
   const handleCreateTask = useCallback(
-    async (taskData: Omit<Task, 'id' | 'createdAt' | 'updatedAt' | 'order'>) => {
-      await createTask({
-        ...taskData,
-        profileId: activeProfileId,
-      })
+    async (taskData: Omit<NewTask, 'profileId'>) => {
+      await createTask({ ...taskData, profileId: activeProfileId })
     },
-    [createTask, activeProfileId]
+    [activeProfileId]
   )
 
   const handleQuickCreateInline = useCallback(
-    async (quadrant: Quadrant, title: string) => {
-      await createTask({
-        title,
-        quadrant,
-        profileId: activeProfileId,
-        collectionId: activeCollectionId ?? undefined,
-        isCompleted: false,
-      })
-    },
-    [createTask, activeProfileId, activeCollectionId]
+    (quadrant: Quadrant, title: string) =>
+      report(
+        createTask({
+          title,
+          quadrant,
+          profileId: activeProfileId,
+          collectionId: activeCollectionId ?? undefined,
+          isCompleted: false,
+        })
+      ),
+    [report, activeProfileId, activeCollectionId]
   )
 
-  const handleToggleComplete = useCallback(
-    async (id: string) => toggleComplete(id),
-    [toggleComplete]
-  )
+  const handleToggleComplete = useCallback((id: string) => report(toggleTask(id)), [report])
 
-  const handleDelete = useCallback(
-    async (id: string) => {
-      await deleteTask(id)
-      if (modalTask?.id === id) {
-        setIsTaskModalOpen(false)
-        setModalTask(null)
-      }
-    },
-    [deleteTask, modalTask]
-  )
+  const handleDelete = useCallback((id: string) => report(deleteTask(id)), [report])
 
   const handleMove = useCallback(
-    async (id: string, toQuadrant: Quadrant, toOrder?: number) =>
-      moveTask(id, toQuadrant, toOrder),
-    [moveTask]
-  )
-
-  const handleReorder = useCallback(
-    async (quadrant: Quadrant, orderedIds: string[]) =>
-      reorderTasks(quadrant, orderedIds),
-    [reorderTasks]
+    (id: string, toQuadrant: Quadrant, beforeId: string | null = null) =>
+      report(moveTask(id, toQuadrant, beforeId)),
+    [report]
   )
 
   const handleToggleCommandPalette = useCallback(
@@ -226,18 +197,15 @@ export default function App() {
   )
 
   const handleEscape = useCallback(() => {
-    if (isOverviewOpen) { handleCloseOverview(); return }
     if (isCommandPaletteOpen) { setIsCommandPaletteOpen(false); return }
     if (isTaskModalOpen) { handleCloseTaskModal(); return }
     if (isCollectionModalOpen) { handleCloseCollectionModal(); return }
     if (isSettingsOpen) { handleCloseSettings(); return }
   }, [
-    isOverviewOpen,
     isCommandPaletteOpen,
     isTaskModalOpen,
     isCollectionModalOpen,
     isSettingsOpen,
-    handleCloseOverview,
     handleCloseTaskModal,
     handleCloseCollectionModal,
     handleCloseSettings,
@@ -281,8 +249,23 @@ export default function App() {
           onMobileMenuToggle={() => setIsMobileMenuOpen((v) => !v)}
           onEditActiveCollection={handleOpenEditCollection}
           onOpenSettings={() => handleOpenSettings('data')}
-          onOpenOverview={handleOpenOverview}
         />
+
+        {actionError && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-4 px-6 py-2 text-xs text-rose-300 bg-rose-500/10 border-b border-rose-500/30"
+          >
+            <span>{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="font-medium underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Eisenhower canvas */}
         <div className="flex-1 overflow-auto p-4 min-h-0">
@@ -293,7 +276,6 @@ export default function App() {
               onToggleComplete={handleToggleComplete}
               onDelete={handleDelete}
               onMove={handleMove}
-              onReorder={handleReorder}
               onCreateTask={handleQuickCreateInline}
               onOpenCreateModal={handleOpenCreateModal}
               onTaskClick={handleOpenEditModal}
@@ -304,23 +286,17 @@ export default function App() {
 
       {/* ── Modals & Overlays ─────────────────────────────────────────────── */}
 
-      {/* Overview / Analytics Sliding Drawer */}
-      <OverviewDrawer
-        isOpen={isOverviewOpen}
-        onClose={handleCloseOverview}
-      />
-
       {/* Accessible, Keyboard-First Task Modal (Create & Edit) */}
       <TaskModal
         isOpen={isTaskModalOpen}
         task={modalTask}
         initialQuadrant={modalInitialQuadrant}
         initialCollectionId={activeCollectionId}
+        collections={collections}
         onClose={handleCloseTaskModal}
         onCreate={handleCreateTask}
         onUpdate={updateTask}
-        onDelete={handleDelete}
-        onMove={handleMove}
+        onDelete={deleteTask}
       />
 
       {/* Accessible, Keyboard-First Collection Modal (Add & Edit) */}
@@ -329,7 +305,7 @@ export default function App() {
         collection={selectedCollectionForEdit}
         onClose={handleCloseCollectionModal}
         onCreate={handleCreateCollection}
-        onUpdate={handleUpdateCollection}
+        onUpdate={updateCollection}
         onDelete={handleDeleteCollection}
       />
 
@@ -338,11 +314,13 @@ export default function App() {
         isOpen={isSettingsOpen}
         onClose={handleCloseSettings}
         initialTab={settingsTab}
+        profileId={activeProfileId}
       />
 
       {/* Command Palette */}
       <CommandPalette
         isOpen={isCommandPaletteOpen}
+        profileId={activeProfileId}
         onClose={() => setIsCommandPaletteOpen(false)}
         onCreateTask={handleQuickCreateInline}
         onExport={() => handleOpenSettings('data')}

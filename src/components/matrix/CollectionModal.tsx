@@ -14,7 +14,7 @@ import {
   Palette,
 } from 'lucide-react'
 import { type Collection } from '@/db'
-import { PRIMARY_COLLECTION_COLORS } from '@/hooks/useCollections'
+import { COLLECTION_COLORS } from '@/lib/palette'
 import { cn } from '@/lib/utils'
 
 export interface CollectionModalProps {
@@ -52,14 +52,13 @@ export function CollectionModal({
   useEffect(() => {
     if (isOpen) {
       if (collection) {
-        const rawName = collection.name.replace(/^#/, '')
-        setName(rawName)
+        setName(collection.name)
         const initialColor = collection.color || '#38bdf8'
         setColor(initialColor)
         setHexInput(initialColor.toUpperCase())
       } else {
         setName('')
-        const defaultColor = PRIMARY_COLLECTION_COLORS[0]?.hex || '#38bdf8'
+        const defaultColor = COLLECTION_COLORS[0]?.hex || '#38bdf8'
         setColor(defaultColor)
         setHexInput(defaultColor.toUpperCase())
       }
@@ -116,13 +115,13 @@ export function CollectionModal({
       if (isEditMode && collection) {
         if (onUpdate) {
           await onUpdate(collection.id, {
-            name: `#${trimmed}`,
+            name: trimmed,
             color,
           })
         }
       } else {
         if (onCreate) {
-          await onCreate(`#${trimmed}`, color)
+          await onCreate(trimmed, color)
         }
       }
       onClose()
@@ -172,7 +171,7 @@ export function CollectionModal({
 
   if (typeof document === 'undefined' || !isOpen) return null
 
-  const isCustomColor = !PRIMARY_COLLECTION_COLORS.some(
+  const isCustomColor = !COLLECTION_COLORS.some(
     (c) => c.hex.toLowerCase() === color.toLowerCase()
   )
 
@@ -242,7 +241,6 @@ export function CollectionModal({
                 Collection Name
               </label>
               <div className="flex items-center border-b border-zinc-800 focus-within:border-zinc-500 transition-colors pb-1">
-                <span className="text-zinc-500 text-lg font-medium select-none pr-1">#</span>
                 <input
                   ref={nameInputRef}
                   type="text"
@@ -284,7 +282,7 @@ export function CollectionModal({
 
               {/* Primary Preset Swatches Grid */}
               <div className="grid grid-cols-6 gap-2.5">
-                {PRIMARY_COLLECTION_COLORS.map((preset) => {
+                {COLLECTION_COLORS.map((preset) => {
                   const isSelected = color.toLowerCase() === preset.hex.toLowerCase()
 
                   return (
@@ -368,14 +366,14 @@ export function CollectionModal({
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-medium text-white">
                   <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                  <span>#{name.trim() || 'collection-name'}</span>
+                  <span>{name.trim() || 'collection-name'}</span>
                 </div>
                 <span className="text-xs text-zinc-500">
                   Tag in Matrix:
                 </span>
                 <span className="text-xs font-medium flex items-center gap-1 text-zinc-300">
                   <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
-                  #{name.trim() || 'collection-name'}
+                  {name.trim() || 'collection-name'}
                 </span>
               </div>
             </div>

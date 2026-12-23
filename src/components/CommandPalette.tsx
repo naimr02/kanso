@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 
 interface CommandPaletteProps {
   isOpen: boolean
+  profileId: string
   onClose: () => void
   onCreateTask: (quadrant: Quadrant, title: string) => Promise<void>
   onExport: () => void
@@ -33,6 +34,7 @@ const QUADRANT_ICONS: Record<Quadrant, React.FC<{ size?: number }>> = {
 
 export function CommandPalette({
   isOpen,
+  profileId,
   onClose,
   onCreateTask,
   onExport,
@@ -46,7 +48,7 @@ export function CommandPalette({
   const [createMode, setCreateMode] = useState<Quadrant | null>(null)
   const [createTitle, setCreateTitle] = useState('')
 
-  const { tasks } = useTasks()
+  const { tasks } = useTasks({ profileId })
 
   // Reset state on close
   useEffect(() => {

@@ -12,7 +12,7 @@ import {
   CheckCircle2,
   ArrowRight,
 } from 'lucide-react'
-import { loadDemoWorkspace, loadCleanSlateWorkspace } from '@/utils/demoData'
+import { addSampleTasks } from '@/db/seed'
 import { cn } from '@/lib/utils'
 
 export const ONBOARDING_STORAGE_KEY = 'kanso_onboarding_completed'
@@ -41,31 +41,27 @@ export function markOnboardingCompleted(): void {
 export interface OnboardingModalProps {
   isOpen: boolean
   onComplete: () => void
-  profileId?: string
+  profileId: string
 }
 
 export function OnboardingModal({
   isOpen,
   onComplete,
-  profileId = 'default-work',
+  profileId,
 }: OnboardingModalProps) {
   const [isInitializing, setIsInitializing] = useState<'demo' | 'clean' | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   const handleSelectOption = useCallback(
     async (mode: 'demo' | 'clean') => {
       setIsInitializing(mode)
       try {
-        if (mode === 'demo') {
-          await loadDemoWorkspace(profileId)
-        } else {
-          await loadCleanSlateWorkspace(profileId)
-        }
+        // An empty start needs nothing: the workspaces exist since the database was created.
+        if (mode === 'demo') await addSampleTasks(profileId)
         markOnboardingCompleted()
         onComplete()
       } catch (err) {
-        console.error('Failed to initialize workspace:', err)
-        markOnboardingCompleted()
-        onComplete()
+        setError(err instanceof Error ? err.message : 'Your browser refused to store the sample tasks.')
       } finally {
         setIsInitializing(null)
       }
@@ -243,7 +239,7 @@ export function OnboardingModal({
                       </span>
                     </div>
                     <p className="text-[11px] text-zinc-400 leading-normal">
-                      Keeps default collections without tasks, opening an empty, distraction-free matrix.
+                      Opens an empty, distraction-free matrix with no sample tasks or collections.
                     </p>
                   </div>
 
@@ -256,6 +252,12 @@ export function OnboardingModal({
                 </button>
               </div>
             </div>
+
+            {error && (
+              <p role="alert" className="mt-4 text-xs text-rose-300 text-center">
+                Could not set up your workspace: {error}
+              </p>
+            )}
 
             {/* Footer Assurance */}
             <div className="mt-5 pt-3 border-t border-zinc-800/60 text-center text-[10px] text-zinc-500 flex items-center justify-center gap-1">

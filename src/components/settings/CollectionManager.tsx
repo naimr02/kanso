@@ -1,32 +1,37 @@
 // src/components/settings/CollectionManager.tsx — Mobile-optimized collection manager reusing CollectionModal
 
-import { useState, useCallback } from 'react'
+import { useState } from 'react'
 import { Plus, Edit3, Folder } from 'lucide-react'
 import { type Collection } from '@/db'
+import {
+  createCollection,
+  deleteCollection,
+  updateCollection,
+} from '@/db/repositories/collections'
 import { useCollections } from '@/hooks/useCollections'
 import { useTasks } from '@/hooks/useTasks'
 import { CollectionModal } from '@/components/matrix/CollectionModal'
 
 export interface CollectionManagerProps {
+  profileId: string
   onAddCollection?: () => void
   onEditCollection?: (col: Collection) => void
 }
 
 export function CollectionManager({
+  profileId,
   onAddCollection,
   onEditCollection,
 }: CollectionManagerProps) {
-  const { collections, createCollection, updateCollection, deleteCollection } = useCollections()
-  const { tasks } = useTasks()
+  const { collections } = useCollections(profileId)
+  const { tasks } = useTasks({ profileId })
 
   // Local state for opening the shared CollectionModal dialog
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [selectedCollection, setSelectedCollection] = useState<Collection | null>(null)
 
-  const taskCountMap = useCallback(
-    (collectionId: string) => tasks.filter((t) => t.collectionId === collectionId).length,
-    [tasks]
-  )
+  const countTasks = (collectionId: string) =>
+    tasks.filter((t) => t.collectionId === collectionId).length
 
   const handleOpenAdd = () => {
     if (onAddCollection) {
@@ -82,7 +87,7 @@ export function CollectionManager({
           </div>
         ) : (
           collections.map((col) => {
-            const count = taskCountMap(col.id)
+            const count = countTasks(col.id)
             return (
               <div
                 key={col.id}
@@ -125,7 +130,7 @@ export function CollectionManager({
         isOpen={isModalOpen}
         collection={selectedCollection}
         onClose={handleCloseModal}
-        onCreate={createCollection}
+        onCreate={(name, color) => createCollection({ profileId, name, color })}
         onUpdate={updateCollection}
         onDelete={deleteCollection}
       />

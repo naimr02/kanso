@@ -14,9 +14,17 @@ import {
   Briefcase,
 } from 'lucide-react'
 import { type Profile } from '@/db'
-import { useActiveProfile, PRIMARY_PROFILE_COLORS, computeAvatarInitials } from '@/hooks/useActiveProfile'
+import {
+  computeAvatarInitials,
+  countWorkspace,
+  createProfile,
+  deleteProfile,
+  updateProfile,
+} from '@/db/repositories/profiles'
+import { saveActiveProfileId, useActiveProfile } from '@/hooks/useActiveProfile'
 import { useTasks } from '@/hooks/useTasks'
-import { cn } from '@/lib/utils'
+import { PROFILE_COLORS } from '@/lib/palette'
+import { cn, plural } from '@/lib/utils'
 
 export interface ProfilePopoverProps {
   onOpenSettings?: () => void
@@ -29,15 +37,7 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const dragControls = useDragControls()
 
-  const {
-    profiles,
-    activeProfile,
-    activeProfileId,
-    setActiveProfileId,
-    createProfile,
-    updateProfile,
-    deleteProfile,
-  } = useActiveProfile()
+  const { profiles, activeProfile, activeProfileId } = useActiveProfile()
 
   const { tasks } = useTasks({ profileId: activeProfileId })
 
@@ -51,6 +51,12 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
   const [editName, setEditName] = useState('')
   const [editColor, setEditColor] = useState('#38bdf8')
 
+  const [pendingDelete, setPendingDelete] = useState<{
+    profile: Profile
+    taskCount: number
+    collectionCount: number
+  } | null>(null)
+
   // Error State
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
@@ -58,6 +64,7 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
     setIsOpen(false)
     setIsCreating(false)
     setEditingProfileId(null)
+    setPendingDelete(null)
     setErrorMessage(null)
   }, [])
 
@@ -106,7 +113,7 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
   }
 
   const handleSelectProfile = (id: string) => {
-    setActiveProfileId(id)
+    saveActiveProfileId(id)
     handleClose()
   }
 
@@ -117,7 +124,7 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
     setEditingProfileId(null)
     setNewName('')
     const defaultColor =
-      PRIMARY_PROFILE_COLORS[profiles.length % PRIMARY_PROFILE_COLORS.length]?.hex || '#38bdf8'
+      PROFILE_COLORS[profiles.length % PROFILE_COLORS.length]?.hex || '#38bdf8'
     setNewColor(defaultColor)
     setErrorMessage(null)
   }
@@ -138,7 +145,7 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
     }
 
     try {
-      await createProfile(trimmed, newColor)
+      saveActiveProfileId(await createProfile(trimmed, newColor))
       setIsCreating(false)
       setNewName('')
       handleClose()
@@ -180,23 +187,61 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
     }
   }
 
-  // Delete Workspace Handler
-  const handleDelete = async (e: React.MouseEvent, id: string) => {
+  // Deleting takes two steps: ask, showing what would be lost, then confirm.
+  const handleAskDelete = async (e: React.MouseEvent, profile: Profile) => {
     e.stopPropagation()
-    if (profiles.length <= 1) {
-      setErrorMessage('Cannot delete the last remaining workspace')
-      return
-    }
-
+    setErrorMessage(null)
     try {
-      await deleteProfile(id)
-      setErrorMessage(null)
+      const { tasks, collections } = await countWorkspace(profile.id)
+      setPendingDelete({ profile, taskCount: tasks, collectionCount: collections })
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to read workspace')
+    }
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete) return
+    try {
+      await deleteProfile(pendingDelete.profile.id)
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to delete workspace')
+    } finally {
+      setPendingDelete(null)
     }
   }
 
   const initials = activeProfile.avatarInitials || computeAvatarInitials(activeProfile.name)
+
+  const deleteConfirmation = pendingDelete && (
+    <div
+      role="alertdialog"
+      aria-label={`Delete ${pendingDelete.profile.name}?`}
+      className="m-2 p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 space-y-2.5"
+    >
+      <p>
+        Delete <strong>{pendingDelete.profile.name}</strong> with its{' '}
+        {plural(pendingDelete.taskCount, 'task')} and{' '}
+        {plural(pendingDelete.collectionCount, 'collection')}? This cannot be undone.
+      </p>
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          autoFocus
+          onClick={() => setPendingDelete(null)}
+          className="px-2.5 py-1.5 rounded-md text-zinc-300 hover:bg-zinc-800 cursor-pointer"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleConfirmDelete()}
+          className="px-2.5 py-1.5 rounded-md font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
+        >
+          Delete workspace
+        </button>
+      </div>
+    </div>
+  )
 
   return (
     <div className="relative inline-block text-left">
@@ -277,7 +322,7 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
                 </div>
 
                 <span className="text-[10px] font-mono bg-zinc-800 border border-zinc-700/60 px-1.5 py-0.5 rounded text-zinc-400 shrink-0">
-                  {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}
+                  {plural(tasks.length, 'task')}
                 </span>
               </div>
 
@@ -288,6 +333,8 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
                   <span className="truncate">{errorMessage}</span>
                 </div>
               )}
+
+              {deleteConfirmation}
 
               {/* Workspaces List Section */}
               <div className="p-1.5 max-h-60 overflow-y-auto scrollbar-kanso space-y-0.5">
@@ -340,7 +387,7 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
                     {/* Swatches */}
                     <div className="flex items-center justify-between gap-1 pt-1">
                       <div className="flex items-center gap-1 flex-wrap">
-                        {PRIMARY_PROFILE_COLORS.slice(0, 5).map((c) => {
+                        {PROFILE_COLORS.slice(0, 5).map((c) => {
                           const isSelected = newColor.toLowerCase() === c.hex.toLowerCase()
                           return (
                             <button
@@ -401,7 +448,7 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
                         />
                         <div className="flex items-center justify-between pt-1">
                           <div className="flex items-center gap-1">
-                            {PRIMARY_PROFILE_COLORS.slice(0, 5).map((c) => {
+                            {PROFILE_COLORS.slice(0, 5).map((c) => {
                               const isSelected = editColor.toLowerCase() === c.hex.toLowerCase()
                               return (
                                 <button
@@ -478,7 +525,7 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
                         {profiles.length > 1 && (
                           <button
                             type="button"
-                            onClick={(e) => void handleDelete(e, profile.id)}
+                            onClick={(e) => void handleAskDelete(e, profile)}
                             className="opacity-0 group-hover:opacity-100 p-1 hover:text-rose-400 text-zinc-500 rounded transition-opacity cursor-pointer"
                             title={`Delete ${profile.name}`}
                             aria-label={`Delete ${profile.name}`}
@@ -613,6 +660,8 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
                       </div>
                     )}
 
+                    {deleteConfirmation}
+
                     {/* Workspaces List (min 48px touch targets) */}
                     <div className="flex flex-col gap-2 overflow-y-auto max-h-[45vh] pr-0.5">
                       {profiles.map((profile) => {
@@ -639,7 +688,7 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
                               />
                               <div className="flex items-center justify-between pt-1">
                                 <div className="flex items-center gap-1.5">
-                                  {PRIMARY_PROFILE_COLORS.slice(0, 6).map((c) => {
+                                  {PROFILE_COLORS.slice(0, 6).map((c) => {
                                     const isSelected = editColor.toLowerCase() === c.hex.toLowerCase()
                                     return (
                                       <button
@@ -722,7 +771,7 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
                               {profiles.length > 1 && (
                                 <button
                                   type="button"
-                                  onClick={(e) => void handleDelete(e, profile.id)}
+                                  onClick={(e) => void handleAskDelete(e, profile)}
                                   className="min-w-[36px] min-h-[36px] flex items-center justify-center p-1 hover:text-rose-400 text-zinc-500 rounded-lg hover:bg-zinc-800 transition-colors cursor-pointer"
                                   title={`Delete ${profile.name}`}
                                   aria-label={`Delete ${profile.name}`}
@@ -778,7 +827,7 @@ export function ProfilePopover({ onOpenSettings }: ProfilePopoverProps) {
                         {/* Swatches */}
                         <div className="flex items-center justify-between gap-1 pt-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            {PRIMARY_PROFILE_COLORS.slice(0, 6).map((c) => {
+                            {PROFILE_COLORS.slice(0, 6).map((c) => {
                               const isSelected = newColor.toLowerCase() === c.hex.toLowerCase()
                               return (
                                 <button
