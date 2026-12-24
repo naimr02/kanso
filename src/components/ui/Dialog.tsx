@@ -67,14 +67,15 @@ export function Dialog({
       )}
     >
       {!hideHeader && (
-        <header className="flex items-center justify-between gap-3 shrink-0 pl-5 pr-3 py-2.5 border-b border-line">
+        // Not a <header>, which would be a second banner landmark on the page.
+        <div className="flex items-center justify-between gap-3 shrink-0 pl-5 pr-3 py-2.5 border-b border-line">
           <h2 id={titleId} className="text-sm font-semibold">
             {title}
           </h2>
           <button type="button" onClick={onClose} className={iconButton} aria-label="Close">
             <X size={18} aria-hidden />
           </button>
-        </header>
+        </div>
       )}
       {children}
     </dialog>

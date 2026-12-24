@@ -34,6 +34,8 @@ const overlays: Record<string, (page: Page) => Promise<void>> = {
   'delete workspace': async (page) => {
     await openSettings(page, 'Workspaces')
     await page.getByRole('button', { name: 'Delete Work' }).click()
+    // It opens once the contents of the workspace have been counted.
+    await expect(page.getByRole('dialog', { name: 'Delete workspace' })).toBeVisible()
   },
 }
 
@@ -118,9 +120,10 @@ test.describe('focus stays in the dialog and returns to its opener', () => {
       for (const key of ['Tab', 'Shift+Tab']) {
         for (let i = 0; i < 25; i++) {
           await page.keyboard.press(key)
-          // Focus may leave the page for the browser's own controls, never for the app.
+          // Focus may leave the page for the browser's own controls, never for the app. When
+          // it comes back, WebKit first stops at each open dialog itself, not at a control.
           const isContained = await dialog.evaluate(
-            (element) => element.contains(document.activeElement) || document.activeElement === document.body
+            (element) => element.contains(document.activeElement) || document.activeElement!.matches('body, dialog')
           )
           expect(isContained).toBe(true)
         }
@@ -179,7 +182,7 @@ for (const forcedColors of ['none', 'active'] as const) {
           // The calendar button inside a date field, where the browser draws its own outline.
           const isInnerControl = !element.matches(':focus')
           const name = element.getAttribute('aria-label') ?? element.outerHTML.slice(0, 120)
-          return { name, shown: shown || isInnerControl }
+          return { name, shown: shown || isInnerControl, isDialog: element.matches('dialog') }
         })
         if (!focused) {
           // Focus is on the browser's own controls. The second time, all have been seen.
@@ -187,6 +190,8 @@ for (const forcedColors of ['none', 'active'] as const) {
           if (timesLeft === 2) break
           continue
         }
+        // WebKit stops at the dialog itself, which is not a control.
+        if (focused.isDialog) continue
         seen.add(focused.name)
         if (!focused.shown) missing.push(focused.name)
       }

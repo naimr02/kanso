@@ -170,7 +170,8 @@ for (const width of [1400, 390]) {
   test.describe(`touch at ${width} px`, () => {
     test.use({ viewport: { width, height: 900 }, hasTouch: true })
 
-    test('a long press drags, a swipe does not', async ({ page }) => {
+    test('a long press drags, a swipe does not', async ({ page, browserName }) => {
+      test.skip(browserName !== 'chromium', 'Touches are sent through the Chrome DevTools Protocol')
       await openMatrix(page, { 'Do First': ['A', 'B'] })
       const touch = await page.context().newCDPSession(page)
       const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: { x: number; y: number }) =>

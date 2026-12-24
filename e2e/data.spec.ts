@@ -100,18 +100,20 @@ test('dragging keeps both quadrants in the order shown', async ({ page }) => {
   for (const title of ['A', 'B', 'C']) await addTask(page, title)
   for (const title of ['X', 'Y']) await addTask(page, title, 'Schedule')
 
-  const drag = async (title: string, onto: string) => {
+  const drag = async (title: string, onto: string, place: string) => {
     const from = (await handle(page, title).boundingBox())!
     const to = (await card(page, onto).boundingBox())!
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
     await page.mouse.down()
     await page.mouse.move(to.x + 10, to.y + to.height / 2, { steps: 15 })
+    // Moves are handled once per frame, and these arrive faster than any hand could make them.
+    await expect(page.getByText(`'${title}' is now in ${place}.`)).toBeAttached()
     await page.mouse.up()
   }
 
-  await drag('A', 'C')
+  await drag('A', 'C', 'Do First, position 3 of 3')
   await expectMatrix(page, { 'Do First': ['B', 'C', 'A'], Schedule: ['X', 'Y'] })
-  await drag('B', 'X')
+  await drag('B', 'X', 'Schedule, position 1 of 3')
   await expectMatrix(page, { 'Do First': ['C', 'A'], Schedule: ['B', 'X', 'Y'] })
   await page.reload()
   await expectMatrix(page, { 'Do First': ['C', 'A'], Schedule: ['B', 'X', 'Y'] })

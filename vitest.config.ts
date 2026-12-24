@@ -20,6 +20,10 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
       reporter: ['text', 'html'],
+      // No global target: Playwright covers the interface.
+      thresholds: Object.fromEntries(
+        ['db', 'backup', 'shortcuts', 'lib'].map((folder) => [`src/${folder}/**`, { lines: 90 }])
+      ),
     },
   },
 })

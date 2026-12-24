@@ -55,8 +55,11 @@
    * The one focus style. Do not use Tailwind's `outline-none`: since v4 it removes the
    * outline altogether, also in forced-colors mode. If an element shows focus in
    * another way, use `outline-hidden`. eslint.config.js enforces this.
+   *
+   * Safari does not count a focused date field as `:focus-visible`.
    */
-  :focus-visible {
+  :focus-visible,
+  input[type='date']:focus {
     outline: 2px solid #ffffff;
     outline-offset: 2px;
   }

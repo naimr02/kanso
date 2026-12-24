@@ -39,7 +39,8 @@ export async function expectMatrix(page: Page, expected: Record<string, string[]
 /** Automated accessibility check of what is on screen. */
 export async function expectNoViolations(page: Page) {
   // A half-transparent dialog would be measured with the wrong colours.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)))
+  // Not `animation.finished`, which fails when a transition is cut short by another.
+  await page.waitForFunction(() => document.getAnimations().every(({ playState }) => playState !== 'running'))
   const { violations } = await new AxeBuilder({ page }).analyze()
   expect(violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }))).toEqual([])
 }
