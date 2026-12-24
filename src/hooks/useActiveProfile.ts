@@ -1,28 +1,12 @@
-// src/hooks/useActiveProfile.ts — Reactive active profile and workspace management hook with useSyncExternalStore
+// The list of workspaces, and which one is active (remembered in localStorage)
 
-import { useSyncExternalStore, useEffect, useCallback } from 'react'
+import { useSyncExternalStore, useEffect } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, DEFAULT_PROFILES, type Profile } from '@/db'
+import { db } from '@/db/database'
+import { DEFAULT_PROFILES } from '@/db/migrations'
+import { type Profile } from '@/db/schema'
 
 const ACTIVE_PROFILE_STORAGE_KEY = 'kanso_active_profile_id'
-
-export const PRIMARY_PROFILE_COLORS = [
-  { name: 'Sky', hex: '#38bdf8' },
-  { name: 'Pink', hex: '#ec4899' },
-  { name: 'Emerald', hex: '#10b981' },
-  { name: 'Amber', hex: '#f59e0b' },
-  { name: 'Purple', hex: '#a855f7' },
-  { name: 'Rose', hex: '#f43f5e' },
-  { name: 'Indigo', hex: '#6366f1' },
-  { name: 'Mint', hex: '#34d399' },
-]
-
-export function computeAvatarInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return 'W'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return (parts[0][0] + parts[1][0]).toUpperCase()
-}
 
 function loadActiveProfileId(): string {
   try {
@@ -86,123 +70,31 @@ export interface UseActiveProfileReturn {
   profiles: Profile[]
   activeProfile: Profile
   activeProfileId: string
-  setActiveProfileId: (id: string) => void
-  createProfile: (name: string, color?: string) => Promise<string>
-  updateProfile: (id: string, updates: { name?: string; color?: string }) => Promise<void>
-  deleteProfile: (id: string) => Promise<void>
   isLoading: boolean
 }
 
 export function useActiveProfile(): UseActiveProfileReturn {
-  // Reactive list of profiles from Dexie
-  const dbProfiles = useLiveQuery(async () => {
-    const list = await db.profiles.orderBy('name').toArray()
-    if (list.length === 0) {
-      await db.profiles.bulkPut(DEFAULT_PROFILES)
-      return DEFAULT_PROFILES
-    }
-    return list
-  }) ?? DEFAULT_PROFILES
-
-  // Shared reactive activeProfileId across all components
   const activeProfileId = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  const result = useLiveQuery(
+    async () => ({ activeProfileId, profiles: await db.profiles.orderBy('name').toArray() }),
+    [activeProfileId]
+  )
 
-  const setActiveProfileId = useCallback((id: string) => {
-    saveActiveProfileId(id)
-  }, [])
-
-  // Verify that activeProfileId exists in dbProfiles; if not, fallback to first available
+  // Leave a workspace that no longer exists. The list must have been read after the
+  // switch: an older one does not contain a workspace that was just created.
   useEffect(() => {
-    if (dbProfiles.length > 0 && !dbProfiles.some((p) => p.id === activeProfileId)) {
-      setActiveProfileId(dbProfiles[0].id)
+    if (!result || result.activeProfileId !== activeProfileId || result.profiles.length === 0) return
+    if (!result.profiles.some((profile) => profile.id === activeProfileId)) {
+      saveActiveProfileId(result.profiles[0].id)
     }
-  }, [dbProfiles, activeProfileId, setActiveProfileId])
+  }, [result, activeProfileId])
 
-  const activeProfile =
-    dbProfiles.find((p) => p.id === activeProfileId) ||
-    dbProfiles[0] ||
-    DEFAULT_PROFILES[0]
-
-  const createProfile = useCallback(
-    async (name: string, customColor?: string): Promise<string> => {
-      const trimmed = name.trim()
-      if (!trimmed) throw new Error('Profile name cannot be empty')
-
-      const colorIndex = dbProfiles.length % PRIMARY_PROFILE_COLORS.length
-      const color = customColor || PRIMARY_PROFILE_COLORS[colorIndex]?.hex || '#38bdf8'
-      const avatarInitials = computeAvatarInitials(trimmed)
-
-      const id = crypto.randomUUID()
-      const newProfile: Profile = {
-        id,
-        name: trimmed,
-        avatarInitials,
-        color,
-        createdAt: new Date().toISOString(),
-      }
-
-      await db.profiles.add(newProfile)
-      setActiveProfileId(id)
-      return id
-    },
-    [dbProfiles.length, setActiveProfileId]
-  )
-
-  const updateProfile = useCallback(
-    async (id: string, updates: { name?: string; color?: string }): Promise<void> => {
-      const existing = await db.profiles.get(id)
-      if (!existing) return
-
-      const patch: Partial<Profile> = {}
-      if (updates.name !== undefined) {
-        const trimmed = updates.name.trim()
-        if (!trimmed) throw new Error('Profile name cannot be empty')
-        patch.name = trimmed
-        patch.avatarInitials = computeAvatarInitials(trimmed)
-      }
-
-      if (updates.color !== undefined) {
-        patch.color = updates.color
-      }
-
-      await db.profiles.update(id, patch)
-    },
-    []
-  )
-
-  const deleteProfile = useCallback(
-    async (id: string): Promise<void> => {
-      const all = await db.profiles.toArray()
-      if (all.length <= 1) {
-        throw new Error('Cannot delete the last remaining workspace.')
-      }
-
-      // If active profile is deleted, switch to another profile first
-      if (id === activeProfileId) {
-        const fallback = all.find((p) => p.id !== id)
-        if (fallback) {
-          setActiveProfileId(fallback.id)
-        }
-      }
-
-      await db.transaction('rw', [db.profiles, db.tasks, db.collections], async () => {
-        await db.profiles.delete(id)
-        // Clean up tasks and collections belonging to deleted profile
-        await db.tasks.where('profileId').equals(id).delete()
-        await db.collections.where('profileId').equals(id).delete()
-      })
-    },
-    [activeProfileId, setActiveProfileId]
-  )
-
-  return {
-    profiles: dbProfiles,
-    activeProfile,
-    activeProfileId,
-    setActiveProfileId,
-    createProfile,
-    updateProfile,
-    deleteProfile,
-    isLoading: dbProfiles.length === 0,
+  const profiles = result?.profiles ?? []
+  const activeProfile = profiles.find((profile) => profile.id === activeProfileId) ?? {
+    id: activeProfileId,
+    name: '',
+    createdAt: '',
   }
+
+  return { profiles, activeProfile, activeProfileId, isLoading: result === undefined }
 }

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/kanso-logo.svg" width="80" height="80" alt="Kanso Logo" />
+  <img src="public/kanso-logo.svg" width="80" height="80" alt="Kanso logo" />
 </p>
 
 <h1 align="center">Kanso (簡素)</h1>
@@ -9,98 +9,139 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/naimr02/kanso/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/naimr02/kanso/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI status" /></a>
   <img src="https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react&logoColor=black" alt="React 19" />
-  <img src="https://img.shields.io/badge/TypeScript-5.8-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Dexie.js-IndexedDB-f59e0b?style=flat-square" alt="Dexie.js" />
-  <img src="https://img.shields.io/badge/Tailwind_CSS-v4-38bdf8?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
-  <img src="https://img.shields.io/badge/Vite-6-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
-  <img src="https://img.shields.io/badge/License-MIT-emerald?style=flat-square" alt="License: MIT" />
+  <img src="https://img.shields.io/badge/TypeScript-5.8-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.8" />
+  <img src="https://img.shields.io/badge/Dexie.js-4-f59e0b?style=flat-square" alt="Dexie.js 4" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-v4-38bdf8?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10b981?style=flat-square" alt="License: MIT" /></a>
 </p>
+
+<p align="center">
+  <a href="https://kanso-bice.vercel.app">Live app</a> ·
+  <a href="docs/markdown-format.md">Markdown format</a> ·
+  <a href="LICENSE">License</a>
+</p>
+
+<img src="docs/screenshot.png" width="100%" alt="Kanso with sample tasks in the Do First, Schedule, Delegate and Backlog quadrants, and a sidebar listing collections." />
 
 ---
 
 ## 1. Overview & Philosophy
 
-**Kanso** is a zero-latency, offline-first React task management progressive web application (PWA) engineered around the Eisenhower Decision Matrix. Designed for deep work and high-clarity execution, Kanso eliminates the cognitive overhead of traditional bloated project management software by providing an immediate, keyboard-first priority canvas.
+**Kanso** is a local-first progressive web app built around the Eisenhower matrix. Tasks go into four quadrants by urgency and importance, and everything stays in your browser: no account, no server, no tracking.
 
-The name derives from **Kanso** (*簡素*), the Japanese aesthetic Zen principle centered on simplicity, clarity, and the deliberate elimination of the non-essential. In Kanso, there are no streaks, gamification loops, or cloud synchronizations competing for attention—only the signal of what truly matters.
+The name comes from *kanso* (簡素), the Zen aesthetic principle of simplicity: clarity reached by leaving out what is not essential. Kanso is one screen that you can drive entirely from the keyboard, without streaks, scores or notifications.
 
 ---
 
 ## 2. Why Local-First & Dexie.js
 
-### Architectural Rationales
+### Architectural Rationale
 
-Modern web applications frequently default to remote servers for data persistence, incurring network round-trips, login friction, and privacy compromises. Kanso is architected from the ground up as a **100% Client-Side, Local-First** system:
+- **Privacy and data ownership:** workspaces, collections and tasks are stored only on your device, and nothing is loaded from another server. You can export all of it as JSON or Markdown.
+- **Local, transactional writes:** a change never waits for a network. Repositories validate each record with Zod and write in IndexedDB transactions, so an operation is saved completely or not at all.
+- **Offline continuity:** a service worker stores the whole app, including its font and icons. A new version waits until you accept "Update available", so an open form is never lost.
 
-- **Absolute Privacy & Data Ownership:** All profiles, collections, and matrix items are stored exclusively on your device. No telemetry, third-party analytics, or external servers ever receive your data.
-- **Zero Latency (<16ms Updates):** State mutations occur synchronously within the local runtime, ensuring sub-frame interactions and immediate visual feedback without spinning network loaders.
-- **Resilient Offline Continuity:** Full PWA precaching and native service workers allow seamless offline functionality across desktop and mobile devices.
+### Architecture
+
+```mermaid
+flowchart LR
+  UI["React components"] -->|"actions"| Repo["Repositories<br>validate with Zod"]
+  Repo -->|"transactions"| DB[("IndexedDB<br>through Dexie")]
+  DB -->|"useLiveQuery"| UI
+  Files["JSON and Markdown files"] <-->|"parse, preview, apply"| Backup["Backup<br>validate with Zod"]
+  Backup <--> Repo
+  SW["Service worker"] -->|"cached app, font and icons"| UI
+```
+
+| Folder | Contents |
+|:---|:---|
+| `src/db` | Schemas, migrations and repositories, which make every write |
+| `src/backup` | JSON and Markdown export, import and preview |
+| `src/shortcuts` | Shortcut registry and dispatcher |
+| `src/components`, `src/hooks` | Interface and live queries |
+| `src/lib`, `src/state` | Dates, reordering, and which dialog is open |
+| `e2e` | Playwright tests |
 
 ### Dexie.js (IndexedDB) vs. LocalStorage
 
-| Metric / Capability | `window.localStorage` | Kanso Architecture with **Dexie.js (IndexedDB)** |
+| Capability | `window.localStorage` | Kanso with **Dexie.js (IndexedDB)** |
 |:---|:---|:---|
-| **I/O Performance** | Synchronous, main-thread blocking | Non-blocking asynchronous I/O via native transactions |
-| **Storage Capacity** | Strict ~5MB quota | Hundreds of megabytes / gigabytes (Quota Storage API) |
-| **Data Querying** | String serialization (`JSON.parse` / `JSON.stringify`) | Declarative compound B-tree indexing (`[profileId+quadrant]`) |
-| **Reactivity** | Manual polling or ad-hoc custom events | Direct reactive subscription layer via `useLiveQuery` |
+| **I/O** | Synchronous, blocks the main thread | Asynchronous, in transactions |
+| **Capacity** | About 5 MB per site | A share of the disk, set by the browser |
+| **Querying** | Strings, parsed as a whole with `JSON.parse` | Compound indexes such as `[profileId+quadrant+order]` |
+| **Reactivity** | `storage` events, in other tabs only | `useLiveQuery`, in every open tab |
+
+### Trade-offs
+
+- There is no sync. Each browser has its own data, and a JSON backup is the way to move it.
+- Clearing site data deletes your tasks. Settings can ask the browser to keep them when the disk is nearly full, but only a backup protects you fully.
+- `@dnd-kit/react` has not reached 1.0, so its version is pinned and the ordering logic does not depend on it.
 
 ---
 
-## 3. Why the Eisenhower Matrix (The Science of Prioritization)
+## 3. Why the Eisenhower Matrix
 
 ### Cognitive Model
 
-The Eisenhower Matrix divides tasks across two distinct dimensions—**Urgency** and **Importance**—yielding four operational quadrants:
+The matrix sorts tasks by two separate questions, whether they are **urgent** and whether they are **important**:
 
-1. **Q1: Do First (Urgent & Important):** Crises, hard-deadline deliverables, and immediate blockers.
-2. **Q2: Schedule (Not Urgent & Important):** Proactive strategy, system design, skill development, and health.
-3. **Q3: Delegate (Urgent & Not Important):** Interruptions, reactive requests, and delegateable overhead.
-4. **Q4: Backlog (Not Urgent & Not Important):** Non-critical backlog ideas, noise, and low-leverage activities.
+1. **Q1: Do First (Urgent & Important):** crises, hard deadlines and immediate blockers.
+2. **Q2: Schedule (Not Urgent & Important):** planning, deep work, learning and health.
+3. **Q3: Delegate (Urgent & Not Important):** interruptions and requests that someone else could handle.
+4. **Q4: Backlog (Not Urgent & Not Important):** ideas and low-value tasks that can wait.
 
 ```
-                  URGENT                      NOT URGENT
-         ┌───────────────────────────┬───────────────────────────┐
-         │       Q1: DO FIRST        │       Q2: SCHEDULE        │
-         │   Urgent & Important      │  Not Urgent & Important   │
-IMPORTANT│   • Hard Deadlines        │  • Strategic Planning     │
-         │   • Critical Blockers     │  • Deep Work & Health     │
-         ├───────────────────────────┼───────────────────────────┤
-      NOT│       Q3: DELEGATE        │        Q4: BACKLOG        │
-IMPORTANT│  Urgent & Not Important   │ Not Urgent & Not Important│
-         │   • Interruptions         │  • Low-Leverage Tasks     │
-         │   • Administrative Ops    │  • Parking Lot Ideas      │
-         └───────────────────────────┴───────────────────────────┘
+                   URGENT                     NOT URGENT
+          ┌───────────────────────────┬───────────────────────────┐
+          │       Q1: DO FIRST        │       Q2: SCHEDULE        │
+          │    Urgent & Important     │  Not Urgent & Important   │
+IMPORTANT │  • Hard deadlines         │  • Strategic planning     │
+          │  • Critical blockers      │  • Deep work & health     │
+          ├───────────────────────────┼───────────────────────────┤
+          │       Q3: DELEGATE        │        Q4: BACKLOG        │
+NOT       │  Urgent & Not Important   │ Not Urgent & Not Important│
+IMPORTANT │  • Interruptions          │  • Low-value tasks        │
+          │  • Administrative work    │  • Parked ideas           │
+          └───────────────────────────┴───────────────────────────┘
 ```
 
-### Theoretical Foundation & Behavioral Science
+### Theoretical Foundation
 
-Kanso is built on the intersection of cognitive psychology and executive decision-making:
-
-- **The Mere Urgency Effect:** Behavioral research demonstrates that human attention defaults to urgent tasks over important ones, even when the important tasks offer significantly higher long-term payoff.  
-  *Reference:* Zhu, M., Yang, Y., & Hsee, C. K. (2018). *Journal of Consumer Research*. [https://doi.org/10.1093/jcr/ucy008](https://doi.org/10.1093/jcr/ucy008)
-
-- **Eisenhower's Principle of Priority:** Introduced during Dwight D. Eisenhower's 1954 Address to the World Council of Churches: *"I have two kinds of problems, the urgent and the important. The urgent are not important, and the important are never urgent."*  
-  *Archival Transcript:* [The American Presidency Project (UC Santa Barbara)](https://www.presidency.ucsb.edu/documents/address-the-second-assembly-the-world-council-churches-evanston-illinois)
-
-- **HCI Pre-Attentive Visual Processing:** Kanso uses full-perimeter quadrant border accents and distinct chromatic anchors (Rose `#f43f5e`, Sky `#38bdf8`, Amber `#f59e0b`, Zinc `#71717a`) to leverage the **Gestalt Law of Common Region**, allowing users to visually group and triage priority spaces in under 50ms without reading text labels.
+- **The Mere Urgency Effect:** in five experiments, people tended to choose urgent tasks over important ones, even when the important ones had objectively higher payoffs.  
+  *Reference:* Zhu, M., Yang, Y., & Hsee, C. K. (2018). The Mere Urgency Effect. *Journal of Consumer Research*, 45(3), 673–690. [https://doi.org/10.1093/jcr/ucy008](https://doi.org/10.1093/jcr/ucy008)
+- **Eisenhower's 1954 address:** speaking to the World Council of Churches, Eisenhower quoted a former college president: *"I have two kinds of problems, the urgent and the important. The urgent are not important, and the important are never urgent."*  
+  *Transcript:* [The American Presidency Project (UC Santa Barbara)](https://www.presidency.ucsb.edu/documents/address-the-second-assembly-the-world-council-churches-evanston-illinois)
+- **Pre-attentive colour grouping:** each quadrant has its own border colour (rose, sky, amber, zinc), so the eye can separate the groups before reading them. Headings and icons say the same without colour.
 
 ---
 
-## 4. Key Features
+## 4. Key Features & Keyboard Shortcuts
 
-- ⚡ **Fluid Drag-and-Drop:** Intuitive cross-quadrant triage powered by `@dnd-kit/core` with collision detection and keyboard sorting.
-- 🎯 **Keyboard-First Workflow:**
-  - `C`: Instant Quick Add Task modal.
-  - `Cmd+K` / `Ctrl+K`: Global Spotlight & Command Palette (`cmdk`).
-  - `[`: Toggle navigation rail collapse/expand.
-  - `1` – `4`: Quick add targeted to specific quadrants.
-  - `Esc`: Dismiss active dialogs and drawers.
-- 🏢 **Multi-Profile Workspaces:** Isolate tasks between `Work`, `Personal`, and custom workspaces with zero cross-contamination.
-- 📊 **Real-Time Velocity & Energy Analytics:** Slide-out drawer delivering a 7-day rolling velocity chart, quadrant distribution insights, and a completed task archive with 1-click restore.
-- 💾 **Transparent Data Portability:** Export single workspace or full-instance backups in Schema v2 JSON or formatted Markdown checklists. Imports are validated through strict Zod schemas.
-- 🛡️ **Storage Eviction Safeguards:** Web Storage Quota API integration reporting live disk utilization with persistence request capabilities.
+- **Accessible drag and drop:** move tasks by mouse, touch or keyboard with `@dnd-kit/react`. Arrow keys also reach empty quadrants, a live region announces each step, and a "Move to" menu needs no dragging.
+- **Native dialogs:** `<dialog>` elements keep focus inside and return it to the control that opened them.
+- **Undo:** deleting a task shows an Undo message for 10 seconds, which waits while you point at it or focus it.
+- **Workspaces:** separate sets of tasks and collections, such as Work and Personal, that never mix.
+- **Timezone-safe due dates:** stored as plain `YYYY-MM-DD` calendar days, so they do not shift between timezones.
+- **JSON backups:** export one workspace or everything. Restoring replaces that workspace or everything, after Zod validation and a preview.
+- **Markdown checklists:** import only adds tasks to the current workspace. See the [format](docs/markdown-format.md).
+- **Filters and command palette:** filter by collection or due date. `Ctrl K` or `⌘ K` searches titles and tags, opens the chosen task directly, and runs commands.
+- **Offline PWA:** installable, works without a connection after the first visit, and updates only when you agree.
+
+### Keyboard Shortcuts
+
+| Key | Action |
+|:---|:---|
+| `C` | New task |
+| `1`–`4` | New task in Do First, Schedule, Delegate or Backlog |
+| `Ctrl K` / `⌘ K` | Search and commands |
+| `[` | Expand or collapse the sidebar |
+| `?` | Show all shortcuts |
+| `Ctrl Enter` / `⌘ Enter` | Save the task form |
+| `Esc` | Close a dialog or menu, or cancel a move |
+
+To move a task by keyboard, focus its handle and press `Space` or `Enter`, use the arrow keys, then press `Space` or `Enter` again to drop it.
 
 ---
 
@@ -108,59 +149,55 @@ Kanso is built on the intersection of cognitive psychology and executive decisio
 
 | Layer | Technology | Purpose |
 |:---|:---|:---|
-| **UI Framework** | [React 19](https://react.dev/) | Concurrent rendering, compiler optimizations, and modern hooks |
-| **Language** | [TypeScript 5.8](https://www.typescriptlang.org/) | End-to-end type safety, strict null checking, and schema inference |
-| **Local Database** | [Dexie.js 4](https://dexie.org/) | IndexedDB wrapper providing reactive live queries and compound indexing |
-| **Schema Validation**| [Zod](https://zod.dev/) | Runtime validation for imports, backups, and entity integrity |
-| **Styling** | [Tailwind CSS v4](https://tailwindcss.com/) | High-performance utility-first styling with zinc/neutral dark palette |
-| **Drag & Drop** | [@dnd-kit](https://dndkit.com/) | Accessible, performant matrix drag-and-drop interactions |
-| **Motion** | [Framer Motion](https://www.framer.com/motion/) | Spring-based layout animations, slide drawers, and modal transitions |
-| **Command Menu** | [cmdk](https://cmdk.paco.me/) | Unstyled, accessible React command palette component |
-| **Icons** | [Lucide React](https://lucide.dev/) | Clean, consistent UI iconography |
-| **Build & Test** | [Vite 6](https://vite.dev/) + [Vitest](https://vitest.dev/) | Sub-second HMR dev server and fast unit test runner |
+| **UI Framework** | [React 19](https://react.dev/) | Components and hooks |
+| **Language** | [TypeScript 5.8](https://www.typescriptlang.org/) | Strict types, inferred from the Zod schemas |
+| **Local Database** | [Dexie.js 4](https://dexie.org/) | IndexedDB with live queries, compound indexes and migrations |
+| **Validation** | [Zod 4](https://zod.dev/) | Checks stored records, backups and imports. Runs in `jitless` mode, because the Content Security Policy blocks `eval`. |
+| **Styling** | [Tailwind CSS v4](https://tailwindcss.com/) | Utility classes and a small set of theme tokens |
+| **Drag & Drop** | [@dnd-kit/react](https://dndkit.com/) | Mouse, touch and keyboard dragging |
+| **Command Menu** | [cmdk](https://cmdk.paco.me/) | Command palette |
+| **Build & PWA** | [Vite 6](https://vite.dev/) + [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) | Dev server, production build and service worker |
+| **Testing** | [Vitest 5](https://vitest.dev/) + [Playwright](https://playwright.dev/) | Unit tests, and browser tests in Chromium and WebKit |
 
 ---
 
 ## 6. Getting Started
 
-### Prerequisites
+**Prerequisite:** Node.js `v22.12.0` or higher, which Vitest 5 requires.
 
-- **Node.js**: `v18.0.0` or higher
-- **npm**: `v9.0.0` or higher
+```bash
+git clone https://github.com/naimr02/kanso.git
+cd kanso
+npm ci
+npm run dev
+```
 
-### Local Development
+Then open [http://localhost:5173](http://localhost:5173).
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/your-username/kanso-app.git
-   cd kanso-app
-   ```
+| Command | Purpose |
+|:---|:---|
+| `npm run lint` | ESLint, including accessibility rules |
+| `npm run typecheck` | TypeScript |
+| `npm run build` | Typecheck and production build |
+| `npm test` | Vitest, in three timezones |
+| `npm run test:coverage` | The same with coverage: at least 90% of lines in `src/db`, `src/backup`, `src/shortcuts` and `src/lib` |
+| `npm run test:e2e` | Playwright, against the production build |
+| `npm run generate-icons` | Regenerate the icons from `public/kanso-logo.svg` |
 
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
+Playwright needs its browsers once, and a build before each run:
 
-3. **Start the local development server:**
-   ```bash
-   npm run dev
-   ```
-   Open [http://localhost:5173](http://localhost:5173) in your browser.
+```bash
+npx playwright install chromium webkit
+npm run build
+npm run test:e2e
+```
 
-4. **Execute unit tests:**
-   ```bash
-   npm test
-   ```
+On Linux, WebKit may need system libraries: add `--with-deps` to the install command on Debian or Ubuntu, or run only Chromium with `npm run test:e2e -- --project=chromium`.
 
-5. **Typecheck and compile production build:**
-   ```bash
-   npm run typecheck
-   npm run build
-   ```
+GitHub Actions runs lint, typecheck, unit tests with coverage, the build and the browser tests on every pull request and every push to `main`.
 
 ---
 
 ## 7. License
 
-Distributed under the **MIT License**. See `LICENSE` for more information.
-
+Distributed under the [MIT License](LICENSE).

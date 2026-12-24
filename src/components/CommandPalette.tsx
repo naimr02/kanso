@@ -1,333 +1,195 @@
-// src/components/CommandPalette.tsx — Cmd+K spotlight modal using cmdk
+// Search tasks and run commands. Opened with Ctrl/⌘ K.
 
-import { useEffect, useCallback, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Command } from 'cmdk'
-import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Search, Plus, Flame, CalendarDays, Users, Inbox,
-  Download, Upload, X, FolderPlus, Settings, Sliders, HardDrive
+  Download,
+  FileText,
+  FolderPlus,
+  Keyboard,
+  LayoutGrid,
+  Plus,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  Upload,
 } from 'lucide-react'
-import { type Quadrant, QUADRANT_META, type Collection } from '@/db'
+import { QUADRANT_META, QUADRANTS, type Collection, type Quadrant, type Task } from '@/db'
 import { useTasks } from '@/hooks/useTasks'
-import { type SettingsTab } from './settings/SettingsModal'
-import { cn } from '@/lib/utils'
+import { keysLabel, type ShortcutId } from '@/shortcuts/registry'
+import { type SettingsTab } from '@/state/overlay'
+import { Dialog } from './ui/Dialog'
+
+export type ExportFormat = 'json' | 'markdown'
 
 interface CommandPaletteProps {
-  isOpen: boolean
-  onClose: () => void
-  onCreateTask: (quadrant: Quadrant, title: string) => Promise<void>
-  onExport: () => void
-  onImport: () => void
+  profileId: string
   collections: Collection[]
+  onClose: () => void
+  /** These replace the palette with another dialog. */
+  onOpenTask: (task: Task) => void
+  onCreateTask: (quadrant: Quadrant) => void
+  onAddCollection: () => void
+  onOpenSettings: (tab: SettingsTab) => void
+  onShowShortcuts: () => void
+  /** Save the workspace as a file. */
+  onExport: (format: ExportFormat) => void
   onSelectCollection: (id: string | null) => void
-  onAddCollection?: () => void
-  onOpenSettings?: (tab?: SettingsTab) => void
 }
 
-const QUADRANT_ICONS: Record<Quadrant, React.FC<{ size?: number }>> = {
-  q1: ({ size }) => <Flame size={size} />,
-  q2: ({ size }) => <CalendarDays size={size} />,
-  q3: ({ size }) => <Users size={size} />,
-  q4: ({ size }) => <Inbox size={size} />,
-}
+const MAX_RESULTS = 8
 
 export function CommandPalette({
-  isOpen,
-  onClose,
-  onCreateTask,
-  onExport,
-  onImport,
+  profileId,
   collections,
-  onSelectCollection,
+  onClose,
+  onOpenTask,
+  onCreateTask,
   onAddCollection,
   onOpenSettings,
+  onShowShortcuts,
+  onExport,
+  onSelectCollection,
 }: CommandPaletteProps) {
   const [search, setSearch] = useState('')
-  const [createMode, setCreateMode] = useState<Quadrant | null>(null)
-  const [createTitle, setCreateTitle] = useState('')
+  // Otherwise the dialog focuses cmdk's root element, and typing does nothing.
+  const inputRef = useRef<HTMLInputElement>(null)
+  const { tasks } = useTasks({ profileId })
 
-  const { tasks } = useTasks()
+  const query = search.trim().toLowerCase()
+  const results =
+    query.length > 1
+      ? tasks
+          .filter(
+            (task) =>
+              task.title.toLowerCase().includes(query) ||
+              task.tags?.some((tag) => tag.toLowerCase().includes(query))
+          )
+          .slice(0, MAX_RESULTS)
+      : []
 
-  // Reset state on close
-  useEffect(() => {
-    if (!isOpen) {
-      setSearch('')
-      setCreateMode(null)
-      setCreateTitle('')
-    }
-  }, [isOpen])
+  const selectCollection = (id: string | null) => {
+    onSelectCollection(id)
+    onClose()
+  }
 
-  const handleCreateInQuadrant = useCallback(
-    async (quadrant: Quadrant) => {
-      if (createMode === quadrant && createTitle.trim()) {
-        await onCreateTask(quadrant, createTitle.trim())
-        onClose()
-      } else {
-        setCreateMode(quadrant)
-        setCreateTitle('')
-      }
-    },
-    [createMode, createTitle, onCreateTask, onClose]
-  )
-
-  const filteredTasks = search.length > 1
-    ? tasks.filter((t) =>
-        t.title.toLowerCase().includes(search.toLowerCase()) ||
-        t.tags?.some((tag) => tag.toLowerCase().includes(search.toLowerCase()))
-      ).slice(0, 8)
-    : []
+  const exportAs = (format: ExportFormat) => {
+    onExport(format)
+    onClose()
+  }
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <>
-          {/* Backdrop */}
-          <motion.div
-            key="backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm"
-            onClick={onClose}
-            aria-hidden
+    <Dialog
+      title="Command palette"
+      hideHeader
+      onClose={onClose}
+      initialFocus={inputRef}
+      className="mt-[12vh] max-w-[600px]"
+    >
+      <Command label="Command palette" shouldFilter={false} className="flex flex-col min-h-0">
+        <div className="flex items-center gap-3 shrink-0 px-4 border-b border-line-strong">
+          <Search size={16} aria-hidden className="shrink-0 text-muted" />
+          <Command.Input
+            ref={inputRef}
+            value={search}
+            onValueChange={setSearch}
+            placeholder="Search tasks or choose a command"
+            className="flex-1 min-w-0 my-1.5 px-1.5 min-h-10 rounded bg-transparent text-[15px] placeholder:text-muted"
           />
+          <kbd className="text-[11px] font-mono text-muted">Esc</kbd>
+        </div>
 
-          {/* Panel */}
-          <motion.div
-            key="panel"
-            initial={{ opacity: 0, scale: 0.97, y: -12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: -12 }}
-            transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
-            className={cn(
-              'fixed inset-x-0 z-50 mx-auto top-[15vh]',
-              'w-full max-w-[600px] px-4'
-            )}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Command palette"
-          >
-            <div className="bg-[#1c1c1f] rounded-xl border border-[#27272a] shadow-2xl overflow-hidden">
+        <Command.List className="max-h-[min(380px,60vh)] overflow-y-auto scrollbar-kanso p-2">
+          <Command.Empty className="py-8 text-center text-[13px] text-muted">No results found</Command.Empty>
 
-              {/* Create task sub-mode */}
-              {createMode ? (
-                <div className="flex items-center px-4 py-3 border-b border-[#27272a] gap-3">
-                  <div
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: QUADRANT_META[createMode].accent }}
-                  />
-                  <input
-                    autoFocus
-                    value={createTitle}
-                    onChange={(e) => setCreateTitle(e.target.value)}
-                    onKeyDown={async (e) => {
-                      if (e.key === 'Enter' && createTitle.trim()) {
-                        await onCreateTask(createMode, createTitle.trim())
-                        onClose()
-                      }
-                      if (e.key === 'Escape') {
-                        setCreateMode(null)
-                      }
-                    }}
-                    placeholder={`Task title for "${QUADRANT_META[createMode].label}"…`}
-                    className="flex-1 bg-transparent text-[15px] text-on-surface outline-none placeholder-zinc-600"
-                    aria-label="New task title"
-                    maxLength={255}
-                  />
-                  <button
-                    onClick={() => setCreateMode(null)}
-                    className="text-zinc-500 hover:text-zinc-300 p-0.5 rounded cursor-pointer"
-                    aria-label="Cancel"
+          {results.length > 0 && (
+            <Command.Group heading="Tasks">
+              {results.map((task) => (
+                <Command.Item key={task.id} value={task.id} onSelect={() => onOpenTask(task)}>
+                  <Dot color={QUADRANT_META[task.quadrant].accent} />
+                  <span className="flex-1 truncate">{task.title}</span>
+                  <span className="text-xs text-muted">{QUADRANT_META[task.quadrant].label}</span>
+                </Command.Item>
+              ))}
+            </Command.Group>
+          )}
+
+          {!query && (
+            <>
+              <Command.Group heading="Create task">
+                {QUADRANTS.map((quadrant) => (
+                  <Command.Item key={quadrant} value={`create-${quadrant}`} onSelect={() => onCreateTask(quadrant)}>
+                    <Plus size={14} aria-hidden style={{ color: QUADRANT_META[quadrant].accent }} />
+                    New task in {QUADRANT_META[quadrant].label}
+                    <Keys of={`new-task-${quadrant}`} />
+                  </Command.Item>
+                ))}
+              </Command.Group>
+
+              <Command.Group heading="Collections">
+                <Command.Item value="collection-all" onSelect={() => selectCollection(null)}>
+                  <LayoutGrid size={14} aria-hidden />
+                  All tasks
+                </Command.Item>
+                {collections.map((collection) => (
+                  <Command.Item
+                    key={collection.id}
+                    value={`collection-${collection.id}`}
+                    onSelect={() => selectCollection(collection.id)}
                   >
-                    <X size={14} />
-                  </button>
-                  <kbd className="text-[10px] font-mono bg-[#27272a] px-1.5 py-0.5 rounded text-zinc-400">
-                    ↵
-                  </kbd>
-                </div>
-              ) : (
-                <Command shouldFilter={false}>
-                  {/* Search input */}
-                  <div className="flex items-center px-4 py-3 border-b border-[#27272a] gap-3">
-                    <Search size={16} className="text-zinc-500 shrink-0" />
-                    <Command.Input
-                      value={search}
-                      onValueChange={setSearch}
-                      placeholder="Search tasks, boards, or commands…"
-                      className="flex-1 bg-transparent text-[15px] text-on-surface outline-none placeholder-zinc-600"
-                      aria-label="Search or run commands"
-                    />
-                    <kbd className="text-[10px] font-mono bg-[#27272a] px-1.5 py-0.5 rounded text-zinc-400">
-                      ESC
-                    </kbd>
-                  </div>
+                    <Dot color={collection.color} />
+                    <span className="truncate">{collection.name}</span>
+                  </Command.Item>
+                ))}
+                <Command.Item value="collection-new" onSelect={onAddCollection}>
+                  <FolderPlus size={14} aria-hidden />
+                  New collection…
+                </Command.Item>
+              </Command.Group>
 
-                  <Command.List className="max-h-[380px] overflow-y-auto p-2 scrollbar-kanso">
-                    <Command.Empty className="py-8 text-center text-[13px] text-zinc-600">
-                      No results found
-                    </Command.Empty>
-
-                    {/* Task search results */}
-                    {filteredTasks.length > 0 && (
-                      <Command.Group heading="Tasks">
-                        {filteredTasks.map((task) => {
-                          const Icon = QUADRANT_ICONS[task.quadrant]
-                          const meta = QUADRANT_META[task.quadrant]
-                          return (
-                            <Command.Item
-                              key={task.id}
-                              value={task.id}
-                              onSelect={() => onClose()}
-                              className="cursor-pointer"
-                            >
-                              <Icon size={14} />
-                              <span className="flex-1 truncate">{task.title}</span>
-                              <span
-                                className="text-[10px] px-1.5 py-0.5 rounded"
-                                style={{
-                                  backgroundColor: meta.accentLight,
-                                  color: meta.accent,
-                                }}
-                              >
-                                {meta.label}
-                              </span>
-                            </Command.Item>
-                          )
-                        })}
-                      </Command.Group>
-                    )}
-
-                    {/* Create task actions */}
-                    {!search && (
-                      <Command.Group heading="Create Task">
-                        {(['q1', 'q2', 'q3', 'q4'] as Quadrant[]).map((q) => {
-                          const meta = QUADRANT_META[q]
-                          const Icon = QUADRANT_ICONS[q]
-                          return (
-                            <Command.Item
-                              key={q}
-                              value={`create-${q}`}
-                              onSelect={() => { void handleCreateInQuadrant(q) }}
-                              className="cursor-pointer"
-                            >
-                              <Plus size={14} />
-                              <span>New task in &ldquo;{meta.label}&rdquo;</span>
-                              <Icon size={12} />
-                            </Command.Item>
-                          )
-                        })}
-                      </Command.Group>
-                    )}
-
-                    {/* Settings & System Actions */}
-                    {!search && onOpenSettings && (
-                      <Command.Group heading="Settings & Preferences">
-                        <Command.Item
-                          value="open-settings"
-                          onSelect={() => {
-                            onClose()
-                            onOpenSettings()
-                          }}
-                          className="cursor-pointer"
-                        >
-                          <Settings size={14} />
-                          <span>Open Workspace Settings</span>
-                        </Command.Item>
-                        <Command.Item
-                          value="open-storage"
-                          onSelect={() => {
-                            onClose()
-                            onOpenSettings('storage')
-                          }}
-                          className="cursor-pointer"
-                        >
-                          <HardDrive size={14} />
-                          <span>Storage & Health Diagnostics</span>
-                        </Command.Item>
-                        <Command.Item
-                          value="open-preferences"
-                          onSelect={() => {
-                            onClose()
-                            onOpenSettings('preferences')
-                          }}
-                          className="cursor-pointer"
-                        >
-                          <Sliders size={14} />
-                          <span>Preferences & Keyboard Shortcuts</span>
-                        </Command.Item>
-                      </Command.Group>
-                    )}
-
-                    {/* Collections */}
-                    {!search && (
-                      <Command.Group heading="Collections">
-                        {onAddCollection && (
-                          <Command.Item
-                            value="create-new-collection"
-                            onSelect={() => {
-                              onClose()
-                              onAddCollection()
-                            }}
-                            className="cursor-pointer"
-                          >
-                            <FolderPlus size={14} className="text-zinc-400" />
-                            <span>Create new collection…</span>
-                          </Command.Item>
-                        )}
-                        <Command.Item
-                          value="collection-all"
-                          onSelect={() => { onSelectCollection(null); onClose() }}
-                          className="cursor-pointer"
-                        >
-                          <div className="w-2 h-2 rounded-full bg-zinc-500" />
-                          All tasks
-                        </Command.Item>
-                        {collections.map((col) => (
-                          <Command.Item
-                            key={col.id}
-                            value={`collection-${col.slug}`}
-                            onSelect={() => { onSelectCollection(col.id); onClose() }}
-                            className="cursor-pointer"
-                          >
-                            <div
-                              className="w-2 h-2 rounded-full"
-                              style={{ backgroundColor: col.color }}
-                            />
-                            {col.name}
-                          </Command.Item>
-                        ))}
-                      </Command.Group>
-                    )}
-
-                    {/* Data actions */}
-                    {!search && (
-                      <Command.Group heading="Data & Portability">
-                        <Command.Item
-                          value="export-json"
-                          onSelect={() => { onExport(); onClose() }}
-                          className="cursor-pointer"
-                        >
-                          <Download size={14} />
-                          Export as JSON Backup
-                        </Command.Item>
-                        <Command.Item
-                          value="import-json"
-                          onSelect={() => { onImport(); onClose() }}
-                          className="cursor-pointer"
-                        >
-                          <Upload size={14} />
-                          Import JSON backup
-                        </Command.Item>
-                      </Command.Group>
-                    )}
-                  </Command.List>
-                </Command>
-              )}
-            </div>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+              <Command.Group heading="Settings and data">
+                <Command.Item value="settings-workspaces" onSelect={() => onOpenSettings('workspaces')}>
+                  <Settings size={14} aria-hidden />
+                  Manage workspaces…
+                </Command.Item>
+                <Command.Item value="settings-preferences" onSelect={() => onOpenSettings('preferences')}>
+                  <SlidersHorizontal size={14} aria-hidden />
+                  Preferences…
+                </Command.Item>
+                <Command.Item value="shortcuts" onSelect={onShowShortcuts}>
+                  <Keyboard size={14} aria-hidden />
+                  Keyboard shortcuts…
+                  <Keys of="help" />
+                </Command.Item>
+                <Command.Item value="export-json" onSelect={() => exportAs('json')}>
+                  <Download size={14} aria-hidden />
+                  Export this workspace as JSON
+                </Command.Item>
+                <Command.Item value="export-markdown" onSelect={() => exportAs('markdown')}>
+                  <FileText size={14} aria-hidden />
+                  Export this workspace as Markdown
+                </Command.Item>
+                <Command.Item value="import" onSelect={() => onOpenSettings('data')}>
+                  <Upload size={14} aria-hidden />
+                  Import data…
+                </Command.Item>
+              </Command.Group>
+            </>
+          )}
+        </Command.List>
+      </Command>
+    </Dialog>
   )
+}
+
+function Keys({ of }: { of: ShortcutId }) {
+  return (
+    <kbd aria-hidden className="ml-auto text-[11px] font-mono">
+      {keysLabel(of)}
+    </kbd>
+  )
+}
+
+function Dot({ color }: { color?: string }) {
+  return <span aria-hidden className="size-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
 }

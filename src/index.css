@@ -1,204 +1,136 @@
 @import "tailwindcss";
 
-/* ── Kanso Design Tokens ───────────────────────────── */
 @theme {
-  /* Colors — from DESIGN.md */
-  --color-surface: #141313;
-  --color-surface-dim: #141313;
-  --color-surface-bright: #3a3939;
-  --color-surface-container-lowest: #0e0e0e;
-  --color-surface-container-low: #1c1b1b;
-  --color-surface-container: #201f1f;
-  --color-surface-container-high: #2a2a2a;
-  --color-surface-container-highest: #353434;
-  --color-on-surface: #e5e2e1;
-  --color-on-surface-variant: #c4c7c8;
-  --color-inverse-surface: #e5e2e1;
-  --color-inverse-on-surface: #313030;
-  --color-outline: #8e9192;
-  --color-outline-variant: #444748;
-  --color-surface-tint: #c6c6c7;
-  --color-primary: #ffffff;
-  --color-on-primary: #2f3131;
-  --color-primary-container: #e2e2e2;
-  --color-on-primary-container: #636565;
-  --color-inverse-primary: #5d5f5f;
-  --color-secondary: #c6c5cf;
-  --color-on-secondary: #2f3038;
-  --color-secondary-container: #4a4b53;
-  --color-on-secondary-container: #bcbbc5;
-  --color-tertiary: #ffffff;
-  --color-on-tertiary: #32302d;
-  --color-tertiary-container: #e7e1dd;
-  --color-on-tertiary-container: #676460;
-  --color-error: #ffb4ab;
-  --color-on-error: #690005;
-  --color-error-container: #93000a;
-  --color-on-error-container: #ffdad6;
-  --color-background: #141313;
-  --color-on-background: #e5e2e1;
-  --color-surface-variant: #353434;
+  /* Surfaces, darkest first */
+  --color-canvas: #09090b;
+  --color-panel: #18181b;
+  --color-raised: #242427;
+  /* Lines: decorative, stronger, and the outline of a control (3:1 on every surface) */
+  --color-line: #27272a;
+  --color-line-strong: #3f3f46;
+  --color-control: #7f7f8a;
+  /* Text: both are at least 4.5:1 on every surface */
+  --color-ink: #e5e2e1;
+  --color-muted: #a1a1aa;
+  --color-danger: #fda4af;
 
-  /* Typography — Geist family */
-  --font-sans: 'Geist', system-ui, sans-serif;
-  --font-mono: 'Geist Mono', 'Geist', monospace;
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', 'Geist Variable', monospace;
 
-  /* Border radius */
-  --radius: 0.25rem;        /* 4px — standard */
-  --radius-sm: 0.125rem;   /* 2px */
-  --radius-md: 0.375rem;   /* 6px */
-  --radius-lg: 0.5rem;     /* 8px */
-  --radius-xl: 0.75rem;    /* 12px */
+  --radius: 0.25rem;
+  --radius-sm: 0.125rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
 }
 
-/* ── Base Styles ─────────────────────────────────────── */
-*, *::before, *::after {
-  box-sizing: border-box;
+@layer base {
+  html {
+    height: 100%;
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    height: 100%;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  #root {
+    height: 100%;
+  }
+
+  button:not(:disabled),
+  label:has(input),
+  select {
+    cursor: pointer;
+  }
+
+  /*
+   * The one focus style. Do not use Tailwind's `outline-none`: since v4 it removes the
+   * outline altogether, also in forced-colors mode. If an element shows focus in
+   * another way, use `outline-hidden`. eslint.config.js enforces this.
+   *
+   * Safari does not count a focused date field as `:focus-visible`.
+   */
+  :focus-visible,
+  input[type='date']:focus {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: #e2e2e2;
+    color: #2f3131;
+  }
 }
 
-html {
-  height: 100%;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-body {
-  height: 100%;
-  background-color: #09090b;
-  color: #e5e2e1;
-  font-family: 'Geist', system-ui, sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-#root {
-  height: 100%;
-}
-
-/* ── Grid Background ─────────────────────────────────── */
-.grid-bg {
+@utility grid-bg {
   background-size: 4px 4px;
-  background-image: radial-gradient(circle at 1px 1px, #18181b 1px, transparent 0);
+  background-image: radial-gradient(circle at 1px 1px, var(--color-panel) 1px, transparent 0);
 }
 
-/* ── Custom Scrollbar ────────────────────────────────── */
-.scrollbar-kanso::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
-}
-.scrollbar-kanso::-webkit-scrollbar-track {
-  background: transparent;
-}
-.scrollbar-kanso::-webkit-scrollbar-thumb {
-  background: #27272a;
-  border-radius: 4px;
-}
-.scrollbar-kanso:hover::-webkit-scrollbar-thumb {
-  background: #3f3f46;
-}
-
-/* ── Text Selection ──────────────────────────────────── */
-::selection {
-  background-color: #e2e2e2;
-  color: #2f3131;
-}
-
-/* ── Focus Ring ──────────────────────────────────────── */
-:focus-visible {
-  outline: 2px solid #ffffff;
-  outline-offset: 2px;
-  border-radius: 2px;
-}
-
-/* ── CMDK overrides ──────────────────────────────────── */
-[cmdk-root] {
-  background: transparent;
-  width: 100%;
-}
-[cmdk-input] {
-  width: 100%;
-  background: transparent;
-  border: none;
-  outline: none;
-  color: #e5e2e1;
-  font-family: 'Geist', sans-serif;
-  font-size: 16px;
-  line-height: 1.6;
-  padding: 0;
-}
-[cmdk-input]::placeholder {
-  color: #3f3f46;
-}
-[cmdk-list] {
-  overflow-y: auto;
-  max-height: 320px;
+@utility scrollbar-kanso {
   scrollbar-width: thin;
-  scrollbar-color: #27272a transparent;
+  scrollbar-color: var(--color-line-strong) transparent;
 }
+
+/* ── Entry animations ────────────────────────────────── */
+@keyframes appear {
+  from { opacity: 0; translate: 0 8px; }
+}
+@keyframes slide-in-left {
+  from { translate: -100% 0; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@utility animate-appear {
+  animation: appear 0.16s ease-out;
+  &::backdrop { animation: fade-in 0.16s ease-out; }
+}
+@utility animate-slide-in-left {
+  animation: slide-in-left 0.2s ease-out;
+  &::backdrop { animation: fade-in 0.16s ease-out; }
+}
+
+/* dnd-kit checks this setting itself for the animations it runs from script. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, *::backdrop {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ── Command palette (cmdk) ──────────────────────────── */
 [cmdk-item] {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.5rem 0.5rem;
-  border-radius: 0.5rem;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--radius-lg);
   cursor: pointer;
-  transition: background 0.1s;
-  font-size: 14px;
-  color: #e5e2e1;
 }
 [cmdk-item][aria-selected="true"] {
   background: #ffffff;
-  color: #09090b;
-}
-[cmdk-item][aria-selected="true"] svg {
-  color: #09090b;
+  color: var(--color-canvas);
 }
 [cmdk-group-heading] {
+  padding: 0.5rem 0.5rem 0.25rem;
   font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: #71717a;
-  padding: 0.25rem 0.5rem;
-  margin-bottom: 0.25rem;
+  color: var(--color-muted);
 }
-[cmdk-separator] {
-  height: 1px;
-  background: #27272a;
-  margin: 0.25rem 0;
-}
-[cmdk-empty] {
-  padding: 1rem;
-  text-align: center;
-  color: #71717a;
-  font-size: 14px;
-}
-
-/* ── Drag overlay ────────────────────────────────────── */
-.dnd-overlay {
-  opacity: 0.85;
-  transform: scale(1.02);
-  box-shadow: 0 20px 40px rgba(0,0,0,0.6);
-  cursor: grabbing;
-}
-
-/* ── Animations ──────────────────────────────────────── */
-@keyframes slideInFromBottom {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-.animate-slide-in {
-  animation: slideInFromBottom 0.2s ease-out forwards;
-}
-
-/* Checkbox stroke animation */
-@keyframes checkDraw {
-  from { stroke-dashoffset: 20; }
-  to   { stroke-dashoffset: 0; }
-}
-.check-draw {
-  stroke-dasharray: 20;
-  stroke-dashoffset: 20;
-  animation: checkDraw 0.25s ease-out forwards;
+@media (forced-colors: active) {
+  [cmdk-item][aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
